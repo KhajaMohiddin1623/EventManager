@@ -1,0 +1,1103 @@
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  CalendarPlus,
+  ChefHat,
+  Copy,
+  Edit2,
+  FileDown,
+  Languages,
+  Plus,
+  Trash2,
+  Upload,
+  UtensilsCrossed,
+} from 'lucide-react';
+import { fetchEvents } from '../../services/api';
+import { addEventService, fetchCatalogItems } from '../../services/catalogService';
+import {
+  attachMenuToEvent,
+  createMenuWithDishes,
+  createRecipeWithIngredients,
+  fetchInventoryItems,
+  fetchMenus,
+  fetchRecipes,
+  importRecipesFromJson,
+  updateMenuWithDishes,
+  updateRecipeWithIngredients,
+  type RawJsonRecipeImport,
+} from '../../services/cateringInventoryService';
+import type { InventoryUnit, Menu, Recipe } from '../../types/database';
+import { useAuth } from '../../contexts/AuthContext';
+import { formatCurrency, formatDate, getErrorMessage } from '../../lib/formatters';
+import {
+  aggregateScaledRecipeIngredients,
+  normalizeKitchenQuantityUnit,
+  scaleAndNormalizeIngredient,
+} from '../../lib/calculations';
+import {
+  formatDisplayUnit,
+  getPreferredKitchenLanguage,
+  setPreferredKitchenLanguage,
+  type SupportedKitchenLanguage,
+} from '../../lib/cateringTranslations';
+import {
+  resolveDishImage,
+  resolveMenuImage,
+  resolveRecipePlatePrice,
+} from '../../lib/visualAssets';
+import { downloadIngredientsPdf } from '../../lib/pdfGenerator';
+import { Card, CardContent } from '../../components/ui/Card';
+import { Input, Select, Textarea } from '../../components/ui/Input';
+import { Button } from '../../components/ui/Button';
+import { Badge } from '../../components/ui/Badge';
+import { Modal } from '../../components/ui/Modal';
+import { useToast } from '../../components/ui/Toast';
+import { TranslateKitchenModal } from './TranslateKitchenModal';
+
+export function CateringPage() {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { settings, hasPermission } = useAuth();
+  const { pushToast } = useToast();
+  const [translateRecipe, setTranslateRecipe] = useState<Recipe | null>(null);
+  const [preferredLang, setPreferredLang] = useState<SupportedKitchenLanguage>(() =>
+    getPreferredKitchenLanguage()
+  );
+
+  const canManageCatalog = hasPermission('can_manage_catalog');
+  const canEditBookings = hasPermission('can_edit_bookings');
+  const symbol = settings?.currency_symbol ?? '₹';
+  const code = settings?.currency_code ?? 'INR';
+
+  const [tab, setTab] = useState<'menus' | 'recipes'>('menus');
+  const [previewGuests, setPreviewGuests] = useState(250);
+
+  // Assign Menu or Dish to Event Modal
+  const [assignTarget, setAssignTarget] = useState<
+    | { kind: 'menu'; menu: Menu }
+    | { kind: 'recipe'; recipe: Recipe }
+    | null
+  >(null);
+  const [assignEventId, setAssignEventId] = useState('');
+  const [assigning, setAssigning] = useState(false);
+
+  // Recipe Modal
+  const [recipeModalOpen, setRecipeModalOpen] = useState(false);
+  const [editingRecipe, setEditingRecipe] = useState<Recipe | null>(null);
+  const [recipeName, setRecipeName] = useState('');
+  const [recipeCategory, setRecipeCategory] = useState('Main Course');
+  const [baseServings, setBaseServings] = useState(100);
+  const [yieldFactor, setYieldFactor] = useState(1);
+  const [recipeImageUrl, setRecipeImageUrl] = useState('');
+  const [recipePlatePrice, setRecipePlatePrice] = useState(0);
+  const [prepNotes, setPrepNotes] = useState('');
+  const [recipeIngs, setRecipeIngs] = useState<
+    Array<{ inventory_item_id: string; quantity_per_base: number; unit: InventoryUnit }>
+  >([]);
+
+  // JSON Import Modal
+  const [importModalOpen, setImportModalOpen] = useState(false);
+  const [importJsonText, setImportJsonText] = useState('');
+  const [importBaseServings, setImportBaseServings] = useState(300);
+  const [importing, setImporting] = useState(false);
+
+  // Menu Modal
+  const [menuModalOpen, setMenuModalOpen] = useState(false);
+  const [editingMenu, setEditingMenu] = useState<Menu | null>(null);
+  const [menuName, setMenuName] = useState('');
+  const [menuDesc, setMenuDesc] = useState('');
+  const [menuImageUrl, setMenuImageUrl] = useState('');
+  const [perPersonPrice, setPerPersonPrice] = useState(450);
+  const [fixedMenuPrice, setFixedMenuPrice] = useState(0);
+  const [selectedRecipeIds, setSelectedRecipeIds] = useState<string[]>([]);
+
+  const { data: menus = [] } = useQuery({ queryKey: ['menus'], queryFn: fetchMenus });
+  const { data: recipes = [] } = useQuery({ queryKey: ['recipes'], queryFn: fetchRecipes });
+  const { data: catalogItems = [] } = useQuery({
+    queryKey: ['catalog_items'],
+    queryFn: fetchCatalogItems,
+  });
+  const { data: inventoryItems = [] } = useQuery({
+    queryKey: ['inventory_items'],
+    queryFn: fetchInventoryItems,
+  });
+  const { data: events = [] } = useQuery({
+    queryKey: ['events', 'assignable'],
+    queryFn: () => fetchEvents(),
+    enabled: canEditBookings,
+  });
+  const assignableEvents = events.filter((ev) => ev.booking_status !== 'cancelled');
+
+  const openRecipeModal = (recipe?: Recipe) => {
+    setEditingRecipe(recipe ?? null);
+    setRecipeName(recipe?.name ?? '');
+    setRecipeCategory(recipe?.category ?? 'Main Course');
+    setBaseServings(recipe?.base_servings ?? 300);
+    setYieldFactor(recipe?.yield_factor ?? 1);
+    setRecipeImageUrl(recipe?.image_url ?? '');
+    setRecipePlatePrice(
+      recipe ? resolveRecipePlatePrice(recipe, catalogItems) : 150
+    );
+    setPrepNotes(recipe?.prep_notes ?? '');
+    if (recipe) {
+      setRecipeIngs(
+        (recipe.ingredients ?? []).map((i) => ({
+          inventory_item_id: i.inventory_item_id,
+          quantity_per_base: Number(i.quantity_per_base),
+          unit: i.unit,
+        }))
+      );
+    } else {
+      setRecipeIngs(
+        inventoryItems[0]
+          ? [
+              {
+                inventory_item_id: inventoryItems[0].id,
+                quantity_per_base: 1,
+                unit: inventoryItems[0].default_unit,
+              },
+            ]
+          : []
+      );
+    }
+    setRecipeModalOpen(true);
+  };
+
+  const handleSaveRecipe = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      if (editingRecipe) {
+        await updateRecipeWithIngredients({
+          id: editingRecipe.id,
+          name: recipeName,
+          category: recipeCategory,
+          base_servings: baseServings,
+          yield_factor: yieldFactor,
+          prep_notes: prepNotes,
+          image_url: recipeImageUrl,
+          per_plate_price: recipePlatePrice,
+          ingredients: recipeIngs,
+        });
+      } else {
+        await createRecipeWithIngredients({
+          name: recipeName,
+          category: recipeCategory,
+          base_servings: baseServings,
+          yield_factor: yieldFactor,
+          prep_notes: prepNotes,
+          image_url: recipeImageUrl,
+          per_plate_price: recipePlatePrice,
+          ingredients: recipeIngs,
+        });
+      }
+      await queryClient.invalidateQueries({ queryKey: ['recipes'] });
+      setRecipeModalOpen(false);
+      setEditingRecipe(null);
+      setRecipeName('');
+      setRecipeIngs([]);
+      pushToast({ kind: 'success', title: editingRecipe ? 'Recipe updated' : 'Recipe saved' });
+    } catch (err) {
+      pushToast({
+        kind: 'error',
+        title: 'Failed to save recipe',
+        description: getErrorMessage(err),
+      });
+    }
+  };
+
+  const handleImportJson = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setImporting(true);
+    try {
+      const parsed = JSON.parse(importJsonText) as RawJsonRecipeImport;
+      if (!parsed?.recipes || !Array.isArray(parsed.recipes)) {
+        throw new Error('JSON must have a top-level "recipes" array.');
+      }
+      const res = await importRecipesFromJson(parsed, importBaseServings);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['recipes'] }),
+        queryClient.invalidateQueries({ queryKey: ['inventory_items'] }),
+      ]);
+      setImportModalOpen(false);
+      setImportJsonText('');
+      pushToast({
+        kind: 'success',
+        title: `Imported ${res.importedRecipes} recipe(s)`,
+        description: `Created ${res.createdItems} new inventory ingredient(s).`,
+      });
+    } catch (err) {
+      pushToast({
+        kind: 'error',
+        title: 'JSON import failed',
+        description: err instanceof Error ? err.message : 'Invalid JSON',
+      });
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const openMenuModal = (menu?: Menu) => {
+    setEditingMenu(menu ?? null);
+    setMenuName(menu?.name ?? '');
+    setMenuDesc(menu?.description ?? '');
+    setMenuImageUrl(menu?.image_url ?? '');
+    setPerPersonPrice(menu?.per_person_selling_price ?? 0);
+    setFixedMenuPrice(menu?.fixed_menu_price ?? 0);
+    setSelectedRecipeIds((menu?.dishes ?? []).map((d) => d.recipe_id));
+    setMenuModalOpen(true);
+  };
+
+  const handleSaveMenu = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      if (editingMenu) {
+        await updateMenuWithDishes({
+          id: editingMenu.id,
+          name: menuName,
+          description: menuDesc,
+          image_url: menuImageUrl,
+          per_person_selling_price: perPersonPrice,
+          fixed_menu_price: fixedMenuPrice,
+          recipeIds: selectedRecipeIds,
+        });
+      } else {
+        await createMenuWithDishes({
+          name: menuName,
+          description: menuDesc,
+          image_url: menuImageUrl,
+          per_person_selling_price: perPersonPrice,
+          fixed_menu_price: fixedMenuPrice,
+          recipeIds: selectedRecipeIds,
+        });
+      }
+      await queryClient.invalidateQueries({ queryKey: ['menus'] });
+      setMenuModalOpen(false);
+      setEditingMenu(null);
+      setMenuName('');
+      setMenuDesc('');
+      setMenuImageUrl('');
+      setSelectedRecipeIds([]);
+      pushToast({ kind: 'success', title: editingMenu ? 'Menu updated' : 'Catering menu created' });
+    } catch (err) {
+      pushToast({
+        kind: 'error',
+        title: 'Failed to save menu',
+        description: getErrorMessage(err),
+      });
+    }
+  };
+
+  const handleDuplicateMenu = async (menu: Menu) => {
+    try {
+      await createMenuWithDishes({
+        name: `${menu.name} (Copy)`,
+        description: menu.description ?? undefined,
+        image_url: menu.image_url,
+        per_person_selling_price: menu.per_person_selling_price,
+        fixed_menu_price: menu.fixed_menu_price,
+        is_custom: true,
+        recipeIds: (menu.dishes ?? []).map((d) => d.recipe_id),
+      });
+      await queryClient.invalidateQueries({ queryKey: ['menus'] });
+      pushToast({ kind: 'success', title: 'Menu duplicated' });
+    } catch (err) {
+      pushToast({
+        kind: 'error',
+        title: 'Could not duplicate menu',
+        description: getErrorMessage(err),
+      });
+    }
+  };
+
+  const buildMenuIngredients = (menu: Menu, guestCount: number) => {
+    const dishes = (menu.dishes ?? [])
+      .map((dish) => {
+        const recipe = dish.recipe ?? recipes.find((item) => item.id === dish.recipe_id);
+        return recipe ? { recipe, portionMultiplier: dish.portion_multiplier } : null;
+      })
+      .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
+    return aggregateScaledRecipeIngredients(dishes, guestCount);
+  };
+
+  const handleDownloadMenuPdf = (menu: Menu) => {
+    const ingredients = buildMenuIngredients(menu, previewGuests);
+    if (ingredients.length === 0) {
+      pushToast({
+        kind: 'info',
+        title: 'No ingredients linked to this menu yet',
+        description: 'Edit the menu and include dishes with recipe ingredients first.',
+      });
+      return;
+    }
+    const file = downloadIngredientsPdf({
+      title: `${menu.name} — Ingredients`,
+      subtitle: `MOIN EVENTS — Menu Kitchen Sheet (${menu.dishes?.length ?? 0} dishes)`,
+      guestCount: previewGuests,
+      language: preferredLang,
+      ingredients,
+    });
+    pushToast({ kind: 'success', title: `${preferredLang} PDF downloaded`, description: file });
+  };
+
+  const openAssignModal = (
+    target: { kind: 'menu'; menu: Menu } | { kind: 'recipe'; recipe: Recipe }
+  ) => {
+    setAssignTarget(target);
+    const defaultEv =
+      assignableEvents.find((ev) => ev.booking_status !== 'completed') ?? assignableEvents[0];
+    setAssignEventId(defaultEv?.id ?? '');
+  };
+
+  const handleAssignToEvent = async (openEventSheet: boolean) => {
+    if (!assignTarget || !assignEventId) return;
+    const targetEvent = assignableEvents.find((ev) => ev.id === assignEventId);
+    if (!targetEvent) return;
+
+    setAssigning(true);
+    try {
+      if (assignTarget.kind === 'menu') {
+        const { menu } = assignTarget;
+        await attachMenuToEvent({
+          event_id: assignEventId,
+          menu_id: menu.id,
+          menu_name: menu.name,
+          per_person_price: menu.per_person_selling_price,
+        });
+        await queryClient.invalidateQueries({ queryKey: ['event_menus', assignEventId] });
+        pushToast({
+          kind: 'success',
+          title: `Menu "${menu.name}" added to ${targetEvent.booking_ref}`,
+          description: 'Kitchen ingredients scaled to this event guest count.',
+        });
+      } else {
+        const { recipe } = assignTarget;
+        const dishPrice = resolveRecipePlatePrice(recipe, catalogItems);
+        await addEventService({
+          event_id: assignEventId,
+          category_name: 'Menus',
+          item_name: recipe.name,
+          customer_description: `${recipe.category} — Prepared fresh by MOIN EVENTS`,
+          pricing_method: 'per_person',
+          unit_label: 'plate',
+          quantity: targetEvent.guest_count,
+          use_guest_count: true,
+          unit_selling_price: dishPrice,
+          unit_internal_cost: 0,
+          fulfillment_type: 'in_house',
+          fulfillment_status: 'confirmed',
+        });
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ['event_services', assignEventId] }),
+          queryClient.invalidateQueries({ queryKey: ['event', assignEventId] }),
+        ]);
+        pushToast({
+          kind: 'success',
+          title: `Dish "${recipe.name}" added to ${targetEvent.booking_ref}`,
+          description: 'Included automatically in this event Kitchen Ingredient Sheet.',
+        });
+      }
+      const evId = assignEventId;
+      setAssignTarget(null);
+      if (openEventSheet) {
+        navigate(`/events/${evId}?tab=catering`);
+      }
+    } catch (err) {
+      pushToast({
+        kind: 'error',
+        title: 'Could not add to event',
+        description: getErrorMessage(err),
+      });
+    } finally {
+      setAssigning(false);
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex flex-wrap rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 text-xs">
+          <button
+            type="button"
+            onClick={() => setTab('menus')}
+            className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 font-semibold cursor-pointer ${
+              tab === 'menus'
+                ? 'bg-gradient-to-r from-amber-700 to-rose-900 text-white'
+                : 'text-[var(--text-secondary)]'
+            }`}
+          >
+            <UtensilsCrossed className="h-3.5 w-3.5" /> Menus
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('recipes')}
+            className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 font-semibold cursor-pointer ${
+              tab === 'recipes'
+                ? 'bg-gradient-to-r from-amber-700 to-rose-900 text-white'
+                : 'text-[var(--text-secondary)]'
+            }`}
+          >
+            <ChefHat className="h-3.5 w-3.5" /> Recipes
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex items-center gap-1.5 text-xs">
+            <span className="text-[var(--text-muted)]">PDF:</span>
+            <select
+              aria-label="Preferred PDF Language"
+              value={preferredLang}
+              onChange={(e) => {
+                const next = e.target.value as SupportedKitchenLanguage;
+                setPreferredLang(next);
+                setPreferredKitchenLanguage(next);
+              }}
+              className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs"
+            >
+              <option value="Telugu">Telugu (తెలుగు)</option>
+              <option value="Hindi">Hindi (हिन्दी)</option>
+              <option value="Urdu">Urdu (اردو)</option>
+              <option value="English">English</option>
+            </select>
+          </div>
+          <div className="flex items-center gap-1.5 text-xs">
+            <span className="text-[var(--text-muted)]">Guests:</span>
+            <input
+              type="number"
+              min={1}
+              aria-label="Guest count"
+              value={previewGuests === 0 ? '' : previewGuests}
+              onChange={(e) =>
+                setPreviewGuests(e.target.value === '' ? 0 : Math.max(0, Number(e.target.value)))
+              }
+              onBlur={() => {
+                if (previewGuests < 1) setPreviewGuests(1);
+              }}
+              className="w-20 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1.5 text-center font-mono-num font-semibold"
+            />
+          </div>
+          {canManageCatalog && tab === 'recipes' && (
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                icon={<Upload className="h-3.5 w-3.5" />}
+                onClick={() => setImportModalOpen(true)}
+              >
+                Import JSON
+              </Button>
+              <Button
+                size="sm"
+                icon={<Plus className="h-3.5 w-3.5" />}
+                onClick={() => openRecipeModal()}
+              >
+                New Recipe
+              </Button>
+            </div>
+          )}
+          {canManageCatalog && tab === 'menus' && (
+            <Button
+              size="sm"
+              icon={<Plus className="h-3.5 w-3.5" />}
+              onClick={() => openMenuModal()}
+            >
+              New Menu
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {tab === 'menus' && (
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+          {menus.length === 0 ? (
+            <Card className="col-span-full">
+              <CardContent className="py-10 text-center text-sm text-[var(--text-muted)]">
+                No catering menus created yet. Create Recipes first, then combine them into Menus.
+              </CardContent>
+            </Card>
+          ) : (
+            menus.map((menu) => {
+              const estRev = menu.per_person_selling_price * previewGuests + menu.fixed_menu_price;
+              return (
+                <Card key={menu.id} className="overflow-hidden">
+                  <div className="relative h-36 w-full overflow-hidden bg-stone-900">
+                    <img
+                      src={resolveMenuImage(menu)}
+                      alt={menu.name}
+                      className="h-full w-full object-cover"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
+                    <div className="absolute bottom-3 left-4 right-4 flex items-end justify-between text-white">
+                      <div>
+                        <h3 className="font-editorial text-lg font-bold">{menu.name}</h3>
+                        <p className="text-[11px] text-amber-200">
+                          {menu.description ?? `${menu.dishes?.length ?? 0} dishes included`}
+                        </p>
+                      </div>
+                      {canManageCatalog && (
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => openMenuModal(menu)}
+                            className="rounded-lg bg-black/50 px-2 py-1 text-[11px] text-white hover:bg-black/75 cursor-pointer"
+                          >
+                            <Edit2 className="inline h-3 w-3 mr-1" />
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleDuplicateMenu(menu)}
+                            className="rounded-lg bg-black/50 px-2 py-1 text-[11px] text-white hover:bg-black/75 cursor-pointer"
+                          >
+                            <Copy className="inline h-3 w-3 mr-1" />
+                            Copy
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <CardContent className="space-y-3">
+                    <div className="flex flex-wrap gap-1.5">
+                      {(menu.dishes ?? []).map((d) => (
+                        <Badge key={d.id} tone="amber">
+                          {d.recipe?.name ?? 'Dish'}
+                        </Badge>
+                      ))}
+                    </div>
+                    <div className="rounded-xl bg-[var(--bg-subtle)]/70 p-3 text-xs space-y-1">
+                      <div className="flex justify-between">
+                        <span>Per-Person Selling Price</span>
+                        <span className="font-mono-num font-semibold">
+                          {formatCurrency(menu.per_person_selling_price, symbol, code)}
+                        </span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span>Selling Total ({previewGuests} guests)</span>
+                        <span className="font-mono-num font-bold">
+                          {formatCurrency(estRev, symbol, code)}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        icon={<FileDown className="h-3.5 w-3.5" />}
+                        onClick={() => handleDownloadMenuPdf(menu)}
+                      >
+                        {preferredLang} PDF
+                      </Button>
+                      {canEditBookings && (
+                        <Button
+                          size="sm"
+                          icon={<CalendarPlus className="h-3.5 w-3.5" />}
+                          onClick={() => openAssignModal({ kind: 'menu', menu })}
+                        >
+                          Add to Event
+                        </Button>
+                      )}
+                    </div>
+                  </CardContent>
+                </Card>
+              );
+            })
+          )}
+        </div>
+      )}
+
+      {tab === 'recipes' && (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {recipes.length === 0 ? (
+            <Card className="col-span-full">
+              <CardContent className="py-10 text-center text-sm text-[var(--text-muted)]">
+                No recipes yet. Add inventory ingredients first, then build scalable recipes.
+              </CardContent>
+            </Card>
+          ) : (
+            recipes.map((recipe) => {
+              const dishPrice = resolveRecipePlatePrice(recipe, catalogItems);
+              return (
+                <Card key={recipe.id} className="overflow-hidden">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-4">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <img
+                        src={resolveDishImage(recipe.name, recipe.image_url)}
+                        alt={recipe.name}
+                        className="h-14 w-14 rounded-xl object-cover shrink-0 ring-1 ring-black/10"
+                      />
+                      <div className="min-w-0">
+                        <h3 className="font-display text-base font-bold truncate">
+                          {recipe.name}
+                        </h3>
+                        <p className="text-xs text-[var(--text-muted)]">
+                          {recipe.category} · Base {recipe.base_servings} servings ·{' '}
+                          <span className="font-mono-num font-semibold text-amber-800 dark:text-amber-300">
+                            {formatCurrency(dishPrice, symbol, code)}/plate
+                          </span>
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1">
+                      {canEditBookings && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          icon={<CalendarPlus className="h-3.5 w-3.5" />}
+                          onClick={() => openAssignModal({ kind: 'recipe', recipe })}
+                        >
+                          Add to Event
+                        </Button>
+                      )}
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        icon={<FileDown className="h-3.5 w-3.5" />}
+                        onClick={() => {
+                          const file = downloadIngredientsPdf({
+                            title: recipe.name,
+                            subtitle: `MOIN EVENTS — ${recipe.category} Recipe Ingredients`,
+                            guestCount: previewGuests,
+                            language: preferredLang,
+                            ingredients: (recipe.ingredients ?? []).map((ing) => {
+                              const scaled = scaleAndNormalizeIngredient({
+                                quantityPerBase: Number(ing.quantity_per_base),
+                                baseServings: recipe.base_servings,
+                                guestCount: previewGuests,
+                                yieldFactor: recipe.yield_factor,
+                                unit: ing.unit,
+                              });
+                              return {
+                                name: ing.inventory_item?.name ?? 'Ingredient',
+                                quantity: scaled.quantity,
+                                unit: scaled.unit,
+                              };
+                            }),
+                          });
+                          pushToast({
+                            kind: 'success',
+                            title: `${preferredLang} PDF downloaded`,
+                            description: file,
+                          });
+                        }}
+                      >
+                        PDF ({preferredLang})
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        icon={<Languages className="h-3.5 w-3.5" />}
+                        onClick={() => setTranslateRecipe(recipe)}
+                      >
+                        Translate / Send
+                      </Button>
+                      {canManageCatalog && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          icon={<Edit2 className="h-3.5 w-3.5" />}
+                          onClick={() => openRecipeModal(recipe)}
+                        >
+                          Edit
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                  <CardContent className="space-y-2 text-xs">
+                    {(recipe.ingredients ?? []).map((ing) => {
+                      const baseNorm = normalizeKitchenQuantityUnit(
+                        Number(ing.quantity_per_base),
+                        ing.unit
+                      );
+                      const scaled = scaleAndNormalizeIngredient({
+                        quantityPerBase: Number(ing.quantity_per_base),
+                        baseServings: recipe.base_servings,
+                        guestCount: previewGuests,
+                        yieldFactor: recipe.yield_factor,
+                        unit: ing.unit,
+                      });
+                      return (
+                        <div
+                          key={ing.id}
+                          className="flex flex-wrap items-center justify-between gap-1 border-b border-[var(--border-subtle)]/60 pb-1.5"
+                        >
+                          <span className="font-medium">{ing.inventory_item?.name}</span>
+                          <span className="font-mono-num text-[var(--text-secondary)]">
+                            Base: {baseNorm.quantity} {formatDisplayUnit(baseNorm.unit)} &rarr;{' '}
+                            <strong>
+                              {scaled.quantity} {formatDisplayUnit(scaled.unit)}
+                            </strong>{' '}
+                            ({previewGuests} guests)
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </CardContent>
+                </Card>
+              );
+            })
+          )}
+        </div>
+      )}
+
+      {/* Create / Edit Recipe Modal */}
+      <Modal
+        open={recipeModalOpen}
+        onClose={() => {
+          setRecipeModalOpen(false);
+          setEditingRecipe(null);
+        }}
+        title={editingRecipe ? `Edit Recipe: ${editingRecipe.name}` : 'Create Scalable Recipe'}
+        maxWidthClass="max-w-2xl"
+      >
+        <form onSubmit={(e) => void handleSaveRecipe(e)} className="space-y-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Input
+              label="Dish / Recipe Name"
+              required
+              placeholder="e.g., Hyderabadi Mutton Dum Biryani"
+              value={recipeName}
+              onChange={(e) => setRecipeName(e.target.value)}
+            />
+            <Input
+              label="Course / Category"
+              required
+              value={recipeCategory}
+              onChange={(e) => setRecipeCategory(e.target.value)}
+            />
+            <Input
+              label="Base Serving Count"
+              type="number"
+              min={1}
+              required
+              value={baseServings}
+              onChange={(e) => setBaseServings(Number(e.target.value))}
+            />
+            <Input
+              label="Yield Factor (e.g., 1.0 or 0.85)"
+              type="number"
+              step="0.01"
+              min={0.1}
+              max={2}
+              required
+              value={yieldFactor}
+              onChange={(e) => setYieldFactor(Number(e.target.value))}
+            />
+            <Input
+              label={`Per-Plate Selling Price (${symbol})`}
+              type="number"
+              min={0}
+              value={recipePlatePrice}
+              onChange={(e) => setRecipePlatePrice(Number(e.target.value))}
+            />
+            <Input
+              label="Dish Image URL (Optional)"
+              placeholder="/images/dishes/chicken-biryani.jpg"
+              value={recipeImageUrl}
+              onChange={(e) => setRecipeImageUrl(e.target.value)}
+            />
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold">Ingredients per {baseServings} servings</span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  if (!inventoryItems[0]) return;
+                  setRecipeIngs((prev) => [
+                    ...prev,
+                    {
+                      inventory_item_id: inventoryItems[0].id,
+                      quantity_per_base: 1,
+                      unit: inventoryItems[0].default_unit,
+                    },
+                  ]);
+                }}
+              >
+                + Ingredient
+              </Button>
+            </div>
+            {recipeIngs.map((ing, idx) => (
+              <div key={idx} className="grid grid-cols-12 gap-2 items-center">
+                <select
+                  className="col-span-6 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-2 text-xs"
+                  value={ing.inventory_item_id}
+                  onChange={(e) => {
+                    const chosen = inventoryItems.find((i) => i.id === e.target.value);
+                    setRecipeIngs((prev) =>
+                      prev.map((row, i) =>
+                        i === idx
+                          ? {
+                              ...row,
+                              inventory_item_id: e.target.value,
+                              unit: chosen?.default_unit ?? row.unit,
+                            }
+                          : row
+                      )
+                    );
+                  }}
+                >
+                  {inventoryItems.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name} ({item.default_unit})
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="number"
+                  step="0.001"
+                  min={0.001}
+                  className="col-span-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-2 text-xs font-mono-num"
+                  value={ing.quantity_per_base}
+                  onChange={(e) =>
+                    setRecipeIngs((prev) =>
+                      prev.map((row, i) =>
+                        i === idx ? { ...row, quantity_per_base: Number(e.target.value) } : row
+                      )
+                    )
+                  }
+                />
+                <select
+                  className="col-span-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-2 text-xs"
+                  value={ing.unit}
+                  onChange={(e) =>
+                    setRecipeIngs((prev) =>
+                      prev.map((row, i) =>
+                        i === idx ? { ...row, unit: e.target.value as InventoryUnit } : row
+                      )
+                    )
+                  }
+                >
+                  {(['kg', 'g', 'l', 'ml', 'pcs', 'pkt', 'box', 'tin', 'set'] as const).map(
+                    (u) => (
+                      <option key={u} value={u}>
+                        {u}
+                      </option>
+                    )
+                  )}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => setRecipeIngs((prev) => prev.filter((_, i) => i !== idx))}
+                  className="col-span-1 text-slate-400 hover:text-rose-600 cursor-pointer"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+            ))}
+          </div>
+
+          <Textarea
+            label="Preparation Notes"
+            value={prepNotes}
+            onChange={(e) => setPrepNotes(e.target.value)}
+          />
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setRecipeModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit">Save Recipe</Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Create / Edit Menu Modal */}
+      <Modal
+        open={menuModalOpen}
+        onClose={() => {
+          setMenuModalOpen(false);
+          setEditingMenu(null);
+        }}
+        title={editingMenu ? `Edit Menu: ${editingMenu.name}` : 'Create Catering Menu'}
+      >
+        <form onSubmit={(e) => void handleSaveMenu(e)} className="space-y-4">
+          <Input
+            label="Menu Name"
+            required
+            placeholder="e.g., Royal Deccan Wedding Feast"
+            value={menuName}
+            onChange={(e) => setMenuName(e.target.value)}
+          />
+          <div className="grid grid-cols-2 gap-3">
+            <Input
+              label="Per-Person Selling Price"
+              type="number"
+              min={0}
+              value={perPersonPrice}
+              onChange={(e) => setPerPersonPrice(Number(e.target.value))}
+            />
+            <Input
+              label="Fixed Base Charge (Optional)"
+              type="number"
+              min={0}
+              value={fixedMenuPrice}
+              onChange={(e) => setFixedMenuPrice(Number(e.target.value))}
+            />
+          </div>
+          <Input
+            label="Menu Cover Image URL (Optional)"
+            placeholder="/images/stages/banquet-buffet.jpg"
+            value={menuImageUrl}
+            onChange={(e) => setMenuImageUrl(e.target.value)}
+          />
+          <Textarea
+            label="Description"
+            value={menuDesc}
+            onChange={(e) => setMenuDesc(e.target.value)}
+          />
+          <div className="space-y-1.5">
+            <label className="block text-xs font-medium">Select Dishes / Recipes</label>
+            <div className="max-h-40 overflow-y-auto space-y-1 rounded-lg border border-slate-200 dark:border-slate-800 p-2">
+              {recipes.map((r) => (
+                <label key={r.id} className="flex items-center gap-2 text-xs cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={selectedRecipeIds.includes(r.id)}
+                    onChange={(e) =>
+                      setSelectedRecipeIds((prev) =>
+                        e.target.checked ? [...prev, r.id] : prev.filter((id) => id !== r.id)
+                      )
+                    }
+                  />
+                  <span>
+                    {r.name} ({r.category})
+                  </span>
+                </label>
+              ))}
+            </div>
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setMenuModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit">Save Menu</Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Import Recipe JSON Modal */}
+      <Modal
+        open={importModalOpen}
+        onClose={() => setImportModalOpen(false)}
+        title="Import Recipes from JSON"
+        subtitle='Supports { "recipes": [{ "R_id", "Recipe", "items": [{ "Item_Id", "Item_Name", "Qnty", "Units" }] }] }'
+        maxWidthClass="max-w-2xl"
+      >
+        <form onSubmit={(e) => void handleImportJson(e)} className="space-y-4">
+          <Input
+            label="Default Base Servings per Recipe Batch"
+            type="number"
+            min={1}
+            required
+            value={importBaseServings}
+            onChange={(e) => setImportBaseServings(Number(e.target.value))}
+          />
+          <Textarea
+            label="Paste Recipes JSON"
+            required
+            className="min-h-[220px] font-mono text-xs"
+            placeholder='{ "recipes": [ ... ] }'
+            value={importJsonText}
+            onChange={(e) => setImportJsonText(e.target.value)}
+          />
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setImportModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" loading={importing}>
+              Import Recipes &amp; Ingredients
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Assign Menu or Dish to Event Modal */}
+      <Modal
+        open={Boolean(assignTarget)}
+        onClose={() => setAssignTarget(null)}
+        title={
+          assignTarget?.kind === 'menu'
+            ? `Add Menu "${assignTarget.menu.name}" to Event`
+            : `Add Dish "${assignTarget?.recipe.name ?? ''}" to Event`
+        }
+        subtitle="Select a specific event booking to attach this directly and calculate guest-scaled kitchen ingredients."
+        maxWidthClass="max-w-lg"
+      >
+        <div className="space-y-4">
+          {assignableEvents.length === 0 ? (
+            <div className="rounded-xl border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/30 p-4 text-xs space-y-2">
+              <p className="font-medium text-amber-900 dark:text-amber-200">
+                No active event bookings found yet.
+              </p>
+              <Button size="sm" onClick={() => navigate('/events')}>
+                Go to Events to Create Booking
+              </Button>
+            </div>
+          ) : (
+            <>
+              <Select
+                label="Choose Event Booking"
+                value={assignEventId}
+                onChange={(e) => setAssignEventId(e.target.value)}
+              >
+                <option value="">-- Select an event --</option>
+                {assignableEvents.map((ev) => (
+                  <option key={ev.id} value={ev.id}>
+                    {ev.booking_ref} · {ev.title} ({formatDate(ev.event_date)} · {ev.guest_count} guests)
+                  </option>
+                ))}
+              </Select>
+              <div className="flex flex-wrap justify-end gap-2 pt-2">
+                <Button variant="ghost" onClick={() => setAssignTarget(null)}>
+                  Cancel
+                </Button>
+                <Button
+                  variant="outline"
+                  loading={assigning}
+                  disabled={!assignEventId}
+                  onClick={() => void handleAssignToEvent(false)}
+                >
+                  Add &amp; Stay Here
+                </Button>
+                <Button
+                  loading={assigning}
+                  disabled={!assignEventId}
+                  onClick={() => void handleAssignToEvent(true)}
+                >
+                  Add &amp; Open Ingredient Sheet
+                </Button>
+              </div>
+            </>
+          )}
+        </div>
+      </Modal>
+
+      <TranslateKitchenModal
+        open={Boolean(translateRecipe)}
+        onClose={() => setTranslateRecipe(null)}
+        title={translateRecipe?.name ?? 'Recipe'}
+        guestCount={previewGuests}
+        prepNotes={translateRecipe?.prep_notes}
+        defaultLanguage={preferredLang}
+        ingredients={(translateRecipe?.ingredients ?? []).map((ing) => {
+          const scaled = translateRecipe
+            ? scaleAndNormalizeIngredient({
+                quantityPerBase: Number(ing.quantity_per_base),
+                baseServings: translateRecipe.base_servings,
+                guestCount: previewGuests,
+                yieldFactor: translateRecipe.yield_factor,
+                unit: ing.unit,
+              })
+            : normalizeKitchenQuantityUnit(Number(ing.quantity_per_base), ing.unit);
+          return {
+            name: ing.inventory_item?.name ?? 'Ingredient',
+            quantity: scaled.quantity,
+            unit: scaled.unit,
+          };
+        })}
+      />
+    </div>
+  );
+}
