@@ -3,28 +3,32 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   Bell,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   LogOut,
   Menu,
   Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plus,
   Sun,
   X,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useTheme } from '../../contexts/ThemeContext';
+import { useLanguage } from '../../contexts/LanguageContext';
 import { getSupabaseClient } from '../../lib/supabase';
 import { fetchAllProfiles } from '../../services/api';
 import { creditDueStaffSalaries } from '../../services/staffService';
 import { ALL_NAV_ITEMS, NAV_GROUPS } from './navigation';
+import { BrandLogo } from '../shared/BrandLogo';
+import { LanguageSwitcher } from '../shared/LanguageSwitcher';
+import { TopFetchProgressBar } from '../ui/Loading';
 import { Button } from '../ui/Button';
 import { QuickBookingModal } from '../../features/events/QuickBookingModal';
 
 export function AppLayout({ children }: { children: ReactNode }) {
   const { profile, settings, signOut, hasPermission, isOwner } = useAuth();
   const { resolvedTheme, toggleTheme } = useTheme();
+  const { t } = useLanguage();
   const location = useLocation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -65,10 +69,6 @@ export function AppLayout({ children }: { children: ReactNode }) {
     }
   });
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
-    main: true,
-    more: false,
-  });
   const [quickBookingOpen, setQuickBookingOpen] = useState(false);
 
   const toggleCollapse = () => {
@@ -96,97 +96,115 @@ export function AppLayout({ children }: { children: ReactNode }) {
     }
   };
 
-  const toggleGroup = (id: string) => {
-    setOpenGroups((prev) => ({ ...prev, [id]: !prev[id] }));
-  };
-
   const currentNav =
     ALL_NAV_ITEMS.find((item) =>
       item.path === '/' ? location.pathname === '/' : location.pathname.startsWith(item.path)
     ) ?? ALL_NAV_ITEMS[0];
 
   const brandName = settings?.business_name || 'MOIN EVENTS';
+  const initials = (profile?.full_name || 'ME')
+    .split(' ')
+    .slice(0, 2)
+    .map((p) => p[0])
+    .join('')
+    .toUpperCase();
 
-  const renderNavLinks = (isMobile = false) => (
-    <nav className="flex-1 space-y-4 overflow-y-auto px-3 py-4">
-      {NAV_GROUPS.map((group) => {
-        const visibleItems = group.items.filter((item) => {
-          if (item.ownerOnly && !isOwner) return false;
-          if (item.requiredPermission && !hasPermission(item.requiredPermission)) return false;
-          return true;
-        });
+  const renderNavSections = (isMobile = false) => {
+    const collapsed = sidebarCollapsed && !isMobile;
+    return (
+      <nav className="flex-1 overflow-y-auto px-2.5 py-4 space-y-5">
+        {NAV_GROUPS.map((group) => {
+          const visibleItems = group.items.filter((item) => {
+            if (item.ownerOnly && !isOwner) return false;
+            if (item.requiredPermission && !hasPermission(item.requiredPermission)) return false;
+            return true;
+          });
+          if (visibleItems.length === 0) return null;
 
-        if (visibleItems.length === 0) return null;
-        const groupOpen = openGroups[group.id] ?? true;
-
-        return (
-          <div key={group.id} className="space-y-1">
-            {(!sidebarCollapsed || isMobile) && (
-              <button
-                type="button"
-                onClick={() => toggleGroup(group.id)}
-                className="flex w-full items-center justify-between px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 cursor-pointer"
-              >
-                <span>{group.label}</span>
-                <ChevronDown
-                  className={`h-3.5 w-3.5 transition-transform ${groupOpen ? '' : '-rotate-90'}`}
-                />
-              </button>
-            )}
-            {(groupOpen || (sidebarCollapsed && !isMobile)) && (
+          return (
+            <div key={group.id} className="space-y-1">
+              {!collapsed && (
+                <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-400 dark:text-zinc-500">
+                  {t(`navGroup.${group.id}`, group.label)}
+                </p>
+              )}
               <div className="space-y-0.5">
                 {visibleItems.map((item) => {
                   const Icon = item.icon;
+                  const label =
+                    isOwner && item.id === 'my-wallet'
+                      ? t('nav.managerCash', 'Manager Cash')
+                      : t(`nav.${item.id}`, item.label);
                   return (
                     <NavLink
                       key={item.id}
                       to={item.path}
                       end={item.path === '/'}
                       onClick={() => isMobile && setMobileMenuOpen(false)}
-                      title={sidebarCollapsed && !isMobile ? item.label : undefined}
+                      title={collapsed ? label : undefined}
                       className={({ isActive }) =>
-                        `flex items-center gap-3 rounded-xl px-2.5 py-2 text-sm font-medium transition-all ${
+                        `group relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-medium transition-all ${
                           isActive
-                            ? 'bg-gradient-to-r from-amber-700 to-rose-900 text-white shadow-sm dark:from-amber-600 dark:to-rose-800'
-                            : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]'
-                        } ${sidebarCollapsed && !isMobile ? 'justify-center px-2' : ''}`
+                            ? 'bg-champagne-400/15 text-white'
+                            : 'text-slate-300/85 hover:bg-white/[0.06] hover:text-white'
+                        } ${collapsed ? 'justify-center px-2' : ''}`
                       }
                     >
-                      <Icon className="h-4 w-4 shrink-0" />
-                      {(!sidebarCollapsed || isMobile) && (
-                        <span className="truncate">{item.label}</span>
+                      {({ isActive }) => (
+                        <>
+                          {isActive && (
+                            <span className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-champagne-400" />
+                          )}
+                          <Icon
+                            className={`h-4 w-4 shrink-0 ${
+                              isActive
+                                ? 'text-champagne-400'
+                                : 'text-slate-400 group-hover:text-slate-200'
+                            }`}
+                          />
+                          {!collapsed && (
+                            <span className="flex-1 truncate">{label}</span>
+                          )}
+                          {!collapsed &&
+                            item.id === 'notifications' &&
+                            pendingAccessCount > 0 && (
+                              <span className="rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
+                                {pendingAccessCount}
+                              </span>
+                            )}
+                        </>
                       )}
                     </NavLink>
                   );
                 })}
               </div>
-            )}
-          </div>
-        );
-      })}
-    </nav>
-  );
+            </div>
+          );
+        })}
+      </nav>
+    );
+  };
 
   return (
     <div className="flex min-h-screen bg-[var(--bg-app)] text-[var(--text-primary)]">
-      {/* Desktop Sidebar */}
+      <TopFetchProgressBar />
+      {/* Desktop Executive Left Section Sidebar */}
       <aside
-        className={`no-print hidden lg:flex flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] transition-all duration-200 ${
-          sidebarCollapsed ? 'w-[72px]' : 'w-68'
+        className={`no-print hidden md:flex sticky top-0 h-screen shrink-0 flex-col border-r border-stone-800/80 dark:border-zinc-800 bg-[var(--bg-sidebar)] text-white transition-all duration-200 ${
+          sidebarCollapsed ? 'w-[68px]' : 'w-[228px] lg:w-[244px]'
         }`}
       >
-        <div className="flex h-16 items-center justify-between border-b border-[var(--border-subtle)] px-4">
-          <Link to="/" className="flex items-center gap-2.5 overflow-hidden">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-600 via-amber-700 to-rose-900 text-sm font-extrabold text-white shadow-sm">
-              ME
-            </div>
+        {/* Brand Header */}
+        <div className="flex h-14 items-center justify-between border-b border-white/[0.08] px-3.5">
+          <Link to="/" className="flex items-center gap-2.5 overflow-hidden min-w-0">
+            <BrandLogo size="sm" brandName={brandName} />
             {!sidebarCollapsed && (
-              <div className="min-w-0">
-                <p className="truncate font-editorial text-base font-bold tracking-tight text-[var(--text-primary)]">
+              <div className="min-w-0 leading-tight">
+                <p className="truncate font-editorial text-sm font-semibold tracking-wide text-white">
                   {brandName}
                 </p>
-                <p className="truncate text-[10px] uppercase tracking-widest text-amber-700 dark:text-amber-400">
-                  Event Atelier
+                <p className="truncate text-[10px] font-medium uppercase tracking-wider text-champagne-300/90">
+                  {isOwner ? t('portal.ownerStudio') : t('portal.managerPortal')}
                 </p>
               </div>
             )}
@@ -194,27 +212,31 @@ export function AppLayout({ children }: { children: ReactNode }) {
           <button
             type="button"
             onClick={toggleCollapse}
-            className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] cursor-pointer"
+            className="rounded-md p-1 text-slate-400 hover:bg-white/[0.08] hover:text-white cursor-pointer"
             aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           >
             {sidebarCollapsed ? (
-              <ChevronRight className="h-4 w-4" />
+              <PanelLeftOpen className="h-4 w-4" />
             ) : (
-              <ChevronLeft className="h-4 w-4" />
+              <PanelLeftClose className="h-4 w-4" />
             )}
           </button>
         </div>
 
-        {renderNavLinks(false)}
+        {renderNavSections(false)}
 
-        <div className="border-t border-[var(--border-subtle)] p-3">
+        {/* User Profile Footer */}
+        <div className="border-t border-white/[0.08] p-2.5">
           {!sidebarCollapsed ? (
-            <div className="flex items-center justify-between gap-2 rounded-xl bg-[var(--bg-subtle)] p-2.5">
-              <div className="min-w-0">
-                <p className="truncate text-xs font-semibold text-[var(--text-primary)]">
+            <div className="flex items-center gap-2.5 rounded-lg bg-white/[0.05] px-2.5 py-2">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-champagne-400/20 text-xs font-bold text-champagne-200">
+                {initials}
+              </div>
+              <div className="min-w-0 flex-1 leading-tight">
+                <p className="truncate text-xs font-semibold text-white">
                   {profile?.full_name}
                 </p>
-                <p className="truncate text-[11px] uppercase tracking-wide text-amber-700 dark:text-amber-400 font-medium">
+                <p className="truncate text-[10px] uppercase tracking-wider text-slate-400">
                   {profile?.role}
                 </p>
               </div>
@@ -222,9 +244,9 @@ export function AppLayout({ children }: { children: ReactNode }) {
                 type="button"
                 onClick={() => void signOut()}
                 title="Sign out"
-                className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-surface)] hover:text-rose-600 cursor-pointer"
+                className="rounded-md p-1.5 text-slate-400 hover:bg-rose-500/20 hover:text-rose-300 cursor-pointer"
               >
-                <LogOut className="h-4 w-4" />
+                <LogOut className="h-3.5 w-3.5" />
               </button>
             </div>
           ) : (
@@ -232,7 +254,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
               type="button"
               onClick={() => void signOut()}
               title="Sign out"
-              className="flex w-full justify-center rounded-lg p-2 text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-rose-600 cursor-pointer"
+              className="flex w-full justify-center rounded-lg p-2 text-slate-400 hover:bg-rose-500/20 hover:text-rose-300 cursor-pointer"
             >
               <LogOut className="h-4 w-4" />
             </button>
@@ -240,87 +262,96 @@ export function AppLayout({ children }: { children: ReactNode }) {
         </div>
       </aside>
 
-      {/* Mobile Drawer */}
+      {/* Mobile Slide-Out Drawer */}
       {mobileMenuOpen && (
-        <div className="no-print fixed inset-0 z-50 flex lg:hidden">
+        <div className="no-print fixed inset-0 z-50 flex md:hidden">
           <div
-            className="fixed inset-0 bg-stone-950/65"
+            className="fixed inset-0 bg-stone-950/65 backdrop-blur-xs"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <aside className="relative z-10 flex w-72 max-w-[85vw] flex-col bg-[var(--bg-surface)] shadow-2xl">
-            <div className="flex h-16 items-center justify-between border-b border-[var(--border-subtle)] px-4">
+          <aside className="relative z-10 flex w-[268px] max-w-[85vw] flex-col bg-[var(--bg-sidebar)] text-white shadow-2xl">
+            <div className="flex h-14 items-center justify-between border-b border-white/[0.08] px-4">
               <div className="flex items-center gap-2.5">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-amber-600 via-amber-700 to-rose-900 text-sm font-extrabold text-white">
-                  ME
-                </div>
-                <span className="font-editorial text-base font-bold">{brandName}</span>
+                <BrandLogo size="sm" brandName={brandName} />
+                <span className="font-display text-sm font-bold">{brandName}</span>
               </div>
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
-                className="rounded-lg p-1.5 text-[var(--text-muted)]"
+                className="rounded-md p-1.5 text-slate-400 hover:bg-white/[0.08] hover:text-white"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
-            {renderNavLinks(true)}
-            <div className="border-t border-[var(--border-subtle)] p-4 flex items-center justify-between">
-              <div>
-                <p className="text-xs font-semibold">{profile?.full_name}</p>
-                <p className="text-[11px] uppercase text-amber-700 dark:text-amber-400">
-                  {profile?.role}
-                </p>
+            {renderNavSections(true)}
+            <div className="border-t border-white/[0.08] p-3 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="truncate text-xs font-semibold text-white">{profile?.full_name}</p>
+                <p className="text-[10px] uppercase tracking-wider text-slate-400">{profile?.role}</p>
               </div>
-              <Button variant="outline" size="sm" onClick={() => void signOut()}>
-                Sign Out
-              </Button>
+              <button
+                type="button"
+                onClick={() => void signOut()}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-rose-500/20 hover:text-rose-200"
+              >
+                <LogOut className="h-3.5 w-3.5" /> Sign Out
+              </button>
             </div>
           </aside>
         </div>
       )}
 
-      {/* Main Content */}
+      {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="no-print sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/90 px-4 backdrop-blur-md sm:px-6">
+        <header className="no-print sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/85 px-4 backdrop-blur-md sm:px-6">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="rounded-lg p-2 text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] lg:hidden cursor-pointer"
+              className="rounded-lg border border-[var(--border-subtle)] p-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] md:hidden cursor-pointer"
               aria-label="Open navigation menu"
             >
-              <Menu className="h-5 w-5" />
+              <Menu className="h-4 w-4" />
             </button>
-            <h1 className="truncate font-editorial text-xl font-bold text-[var(--text-primary)]">
-              {currentNav.label}
-            </h1>
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="hidden sm:inline text-xs font-medium text-[var(--text-muted)]">
+                {brandName}
+              </span>
+              <span className="hidden sm:inline text-xs text-[var(--text-muted)]">/</span>
+              <h1 className="truncate font-display text-sm sm:text-base font-semibold text-[var(--text-primary)]">
+                {isOwner && currentNav.id === 'my-wallet'
+                  ? t('nav.managerCash', 'Manager Cash')
+                  : t(`nav.${currentNav.id}`, currentNav.label)}
+              </h1>
+            </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
+            <LanguageSwitcher variant="surface" />
             {hasPermission('can_create_bookings') && (
               <Button
                 variant="primary"
                 size="sm"
-                icon={<Plus className="h-4 w-4" />}
+                icon={<Plus className="h-3.5 w-3.5" />}
                 onClick={() => setQuickBookingOpen(true)}
               >
-                <span className="hidden sm:inline">Book Event</span>
-                <span className="sm:hidden">Book</span>
+                <span className="hidden sm:inline">{t('common.newBooking')}</span>
+                <span className="sm:hidden">{t('common.book')}</span>
               </Button>
             )}
             <button
               type="button"
               onClick={() => navigate('/notifications')}
-              className="relative rounded-xl border border-[var(--border-subtle)] p-2 text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+              className="relative rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2 text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
               title={
                 pendingAccessCount > 0
                   ? `${pendingAccessCount} pending access request(s)`
-                  : 'Celebration Alerts'
+                  : 'Alerts'
               }
             >
               <Bell className="h-4 w-4" />
               {pendingAccessCount > 0 && (
-                <span className="absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white shadow-xs">
+                <span className="absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white">
                   {pendingAccessCount}
                 </span>
               )}
@@ -328,7 +359,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
             <button
               type="button"
               onClick={() => void handleThemeToggle()}
-              className="rounded-xl border border-[var(--border-subtle)] p-2 text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+              className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2 text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
               title={resolvedTheme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
               aria-label="Toggle theme"
             >
@@ -341,7 +372,11 @@ export function AppLayout({ children }: { children: ReactNode }) {
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6">{children}</main>
+        <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 sm:p-6">
+          <div key={location.pathname} className="animate-me-fade-up">
+            {children}
+          </div>
+        </main>
       </div>
 
       <QuickBookingModal open={quickBookingOpen} onClose={() => setQuickBookingOpen(false)} />

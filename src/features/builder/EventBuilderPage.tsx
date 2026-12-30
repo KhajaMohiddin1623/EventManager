@@ -345,7 +345,7 @@ export function EventBuilderPage() {
     <div className="space-y-5">
       {/* Sub-navigation */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1 text-xs">
+        <div className="inline-flex rounded-xl border border-slate-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-1 text-xs">
           {(
             [
               { id: 'builder', label: 'Visual Event Builder', icon: ShoppingCart },
@@ -362,7 +362,7 @@ export function EventBuilderPage() {
                 className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium cursor-pointer ${
                   activeTab === t.id
                     ? 'bg-amber-700 text-white'
-                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-stone-800'
                 }`}
               >
                 <Icon className="h-3.5 w-3.5" />
@@ -448,13 +448,13 @@ export function EventBuilderPage() {
                           type="button"
                           disabled={!matched}
                           onClick={() => matched && addToCart(matched)}
-                          className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/40 px-3 py-1 text-xs font-medium hover:brightness-95 disabled:opacity-60 cursor-pointer"
+                          className="inline-flex items-center gap-1.5 rounded-full border border-champagne-200 dark:border-champagne-800/60 bg-champagne-50/70 dark:bg-champagne-950/40 px-3 py-1 text-xs font-medium hover:brightness-95 disabled:opacity-60 cursor-pointer"
                         >
                           <span>{tr.item_name}</span>
-                          <span className="font-mono-num text-[10px] text-amber-700 dark:text-amber-400">
+                          <span className="font-mono-num text-[10px] text-champagne-700 dark:text-champagne-300">
                             ({tr.booking_count}x)
                           </span>
-                          {matched && <Plus className="h-3 w-3 text-amber-700" />}
+                          {matched && <Plus className="h-3 w-3 text-champagne-700 dark:text-champagne-300" />}
                         </button>
                       );
                     })}
@@ -481,7 +481,7 @@ export function EventBuilderPage() {
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
                       <div className="absolute top-2.5 left-2.5 flex flex-wrap gap-1">
-                        <Badge tone="amber">{item.category?.name ?? 'Service'}</Badge>
+                        <Badge tone="blue">{item.category?.name ?? 'Service'}</Badge>
                         {trendingNameSet.has(item.name.toLowerCase()) && (
                           <Badge tone="rose">
                             <Flame className="h-3 w-3" /> Trending
@@ -562,7 +562,7 @@ export function EventBuilderPage() {
                   {cart.map((entry) => (
                     <div
                       key={entry.item.id}
-                      className="rounded-lg border border-slate-200 dark:border-slate-800 p-2.5 text-xs space-y-1.5"
+                      className="rounded-lg border border-slate-200 dark:border-stone-800 p-2.5 text-xs space-y-1.5"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-semibold">{entry.item.name}</span>
@@ -589,7 +589,7 @@ export function EventBuilderPage() {
                               )
                             );
                           }}
-                          className="w-20 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-1 font-mono-num"
+                          className="w-20 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-stone-950 px-2 py-1 font-mono-num"
                         />
                         <span className="font-mono-num font-semibold">
                           {formatCurrency(entry.quantity * entry.item.selling_price, symbol, code)}
@@ -684,7 +684,7 @@ export function EventBuilderPage() {
                 onChange={(e) => setDiscount(Math.max(0, Number(e.target.value)))}
               />
 
-              <div className="space-y-1.5 rounded-xl bg-slate-50 dark:bg-slate-950/60 p-3 text-xs">
+              <div className="space-y-1.5 rounded-xl bg-slate-50 dark:bg-stone-950/60 p-3 text-xs">
                 <div className="flex justify-between">
                   <span>Selling Total</span>
                   <span className="font-mono-num font-bold">
@@ -780,7 +780,7 @@ export function EventBuilderPage() {
           />
           <CardContent className="p-0 overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 text-xs uppercase text-slate-500">
+              <thead className="border-b border-slate-100 dark:border-stone-800 bg-slate-50/70 dark:bg-stone-950/40 text-xs uppercase text-slate-500">
                 <tr>
                   <th className="px-5 py-3">Item</th>
                   <th className="px-5 py-3">Category</th>
@@ -791,7 +791,7 @@ export function EventBuilderPage() {
                   <th className="px-5 py-3 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tbody className="divide-y divide-slate-100 dark:divide-stone-800">
                 {items.map((item) => (
                   <tr key={item.id}>
                     <td className="px-5 py-3">
@@ -1021,14 +1021,14 @@ export function EventBuilderPage() {
                   onClick={() => setItemImageUrl(preset.url)}
                   className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium cursor-pointer ${
                     itemImageUrl === preset.url
-                      ? 'border-amber-600 bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300'
+                      ? 'border-champagne-600 bg-champagne-50 text-champagne-700 dark:bg-champagne-950/50 dark:text-champagne-300'
                       : 'border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]'
                   }`}
                 >
                   {preset.label}
                 </button>
               ))}
-              <label className="rounded-lg border border-dashed border-[var(--border-subtle)] px-2.5 py-1 text-[11px] font-medium text-amber-700 dark:text-amber-400 hover:bg-[var(--bg-subtle)] cursor-pointer">
+              <label className="rounded-lg border border-dashed border-[var(--border-subtle)] px-2.5 py-1 text-[11px] font-medium text-champagne-600 dark:text-champagne-400 hover:bg-[var(--bg-subtle)] cursor-pointer">
                 Upload Photo
                 <input
                   type="file"

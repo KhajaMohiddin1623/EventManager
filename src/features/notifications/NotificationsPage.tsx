@@ -141,18 +141,18 @@ export function NotificationsPage() {
             {pendingUsers.map((u) => (
               <div
                 key={`req-${u.id}`}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50/60 dark:bg-amber-950/20 p-3.5"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-champagne-200 dark:border-champagne-900/60 bg-champagne-50/60 dark:bg-champagne-950/20 p-3.5"
               >
                 <button
                   type="button"
                   onClick={() => navigate('/settings')}
                   className="flex items-start gap-3 text-left cursor-pointer"
                 >
-                  <UserPlus className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400" />
+                  <UserPlus className="mt-0.5 h-4 w-4 shrink-0 text-champagne-600 dark:text-champagne-400" />
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <p className="text-sm font-semibold">{u.full_name}</p>
-                      <Badge tone="amber">{u.role}</Badge>
+                      <Badge tone="blue">{u.role}</Badge>
                       <Badge tone="rose">Access Request</Badge>
                     </div>
                     <p className="text-xs text-[var(--text-muted)]">
@@ -186,7 +186,7 @@ export function NotificationsPage() {
                 key={a.id}
                 type="button"
                 onClick={() => navigate(a.to)}
-                className="flex w-full items-center justify-between gap-4 rounded-xl border border-slate-200 dark:border-slate-800 p-3.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800/50 cursor-pointer"
+                className="flex w-full items-center justify-between gap-4 rounded-xl border border-slate-200 dark:border-stone-800 p-3.5 text-left hover:bg-slate-50 dark:hover:bg-stone-800/50 cursor-pointer"
               >
                 <div className="flex items-start gap-3">
                   {a.tone === 'rose' ? (

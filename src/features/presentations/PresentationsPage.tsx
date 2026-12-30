@@ -6,15 +6,20 @@ import {
   Copy,
   FileText,
   Layers,
+  LogOut,
   MapPin,
+  Menu as MenuIcon,
+  Moon,
   Plus,
   Printer,
   ShoppingBag,
   Sparkles,
+  Sun,
   Trash2,
   Upload,
   Users,
   UtensilsCrossed,
+  X,
 } from 'lucide-react';
 import {
   createQuickBooking,
@@ -45,6 +50,8 @@ import {
 } from '../../services/operationsFinanceService';
 import { invokeAiAssistant } from '../../services/aiService';
 import { useAuth } from '../../contexts/AuthContext';
+import { useTheme } from '../../contexts/ThemeContext';
+import { useLanguage } from '../../contexts/LanguageContext';
 import { formatCurrency, formatDate, formatTime, getErrorMessage, getTodayDateStr } from '../../lib/formatters';
 import {
   resolveCatalogItemImage,
@@ -59,6 +66,9 @@ import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { Modal } from '../../components/ui/Modal';
 import { useToast } from '../../components/ui/Toast';
+import { TopFetchProgressBar } from '../../components/ui/Loading';
+import { BrandLogo } from '../../components/shared/BrandLogo';
+import { LanguageSwitcher } from '../../components/shared/LanguageSwitcher';
 import { CraftMyPlate3D } from '../catering/CraftMyPlate3D';
 
 type ShowcaseTab = 'plate3d' | 'menus' | 'stages' | 'proposal';
@@ -66,15 +76,19 @@ type PriceVisibility = 'itemized' | 'total_only' | 'hidden';
 
 export function PresentationsPage({ fixedEventId }: { fixedEventId?: string }) {
   const queryClient = useQueryClient();
-  const { profile, settings, hasPermission, isPresenter } = useAuth();
+  const { profile, settings, hasPermission, isPresenter, signOut } = useAuth();
+  const { resolvedTheme, toggleTheme } = useTheme();
+  const { t } = useLanguage();
   const { pushToast } = useToast();
 
   const canModifyEvent = hasPermission('can_edit_bookings') || isPresenter;
   const canCreateProposal = hasPermission('can_create_bookings') || isPresenter;
   const symbol = settings?.currency_symbol ?? '₹';
   const code = settings?.currency_code ?? 'INR';
+  const brandName = settings?.business_name || 'MOIN EVENTS';
 
   const [showcaseTab, setShowcaseTab] = useState<ShowcaseTab>('plate3d');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [priceVisibility, setPriceVisibility] = useState<PriceVisibility>('itemized');
   const [stageCategoryFilter, setStageCategoryFilter] = useState<string>('all');
   const [selectedEventId, setSelectedEventId] = useState(fixedEventId ?? '');
@@ -485,16 +499,87 @@ export function PresentationsPage({ fixedEventId }: { fixedEventId?: string }) {
     }
   };
 
-  return (
-    <div className="space-y-6">
-      {/* Event Selector & Navigation */}
-      <div className="no-print rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-sm space-y-3">
+  const showcaseNavItems: Array<{
+    id: ShowcaseTab;
+    label: string;
+    icon: typeof UtensilsCrossed;
+    badge?: number;
+  }> = [
+    { id: 'plate3d', label: t('pres.plate3d'), icon: UtensilsCrossed },
+    { id: 'menus', label: t('pres.menus'), icon: Sparkles },
+    { id: 'stages', label: t('pres.stages'), icon: Layers },
+    {
+      id: 'proposal',
+      label: t('pres.proposal'),
+      icon: FileText,
+      badge: cartCount > 0 ? cartCount : undefined,
+    },
+  ];
+  const activeShowcaseMeta =
+    showcaseNavItems.find((t) => t.id === showcaseTab) ?? showcaseNavItems[0];
+  const presenterInitials = (profile?.full_name || 'P')
+    .split(' ')
+    .slice(0, 2)
+    .map((p) => p[0])
+    .join('')
+    .toUpperCase();
+
+  const renderPresenterNav = (isMobile = false) => (
+    <nav className="flex-1 overflow-y-auto px-2.5 py-4 space-y-5">
+      <div className="space-y-1">
+        <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-400 dark:text-zinc-500">
+          {t('pres.sections')}
+        </p>
+        <div className="space-y-0.5">
+          {showcaseNavItems.map((tab) => {
+            const Icon = tab.icon;
+            const active = showcaseTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  setShowcaseTab(tab.id);
+                  if (isMobile) setMobileMenuOpen(false);
+                }}
+                className={`group relative flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-medium transition-all cursor-pointer ${
+                  active
+                    ? 'bg-champagne-400/15 text-white'
+                    : 'text-slate-300/85 hover:bg-white/[0.06] hover:text-white'
+                }`}
+              >
+                {active && (
+                  <span className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-champagne-400" />
+                )}
+                <Icon
+                  className={`h-4 w-4 shrink-0 ${
+                    active ? 'text-champagne-400' : 'text-slate-400 group-hover:text-slate-200'
+                  }`}
+                />
+                <span className="flex-1 truncate text-left">{tab.label}</span>
+                {tab.badge !== undefined && (
+                  <span className="rounded-full bg-champagne-400/25 px-1.5 py-0.5 text-[10px] font-bold leading-none text-champagne-200">
+                    {tab.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </nav>
+  );
+
+  const mainShowcaseBody = (
+    <div className="space-y-5">
+      {/* Top Event Selector & Toolbar */}
+      <div className="no-print rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-xs">
         <div className="flex flex-wrap items-end justify-between gap-3">
           {!fixedEventId ? (
             <div className="flex flex-wrap items-end gap-2.5 flex-1 min-w-[240px]">
               <div className="w-full max-w-md">
                 <Select
-                  label="Client Event"
+                  label={t('pres.clientEvent')}
                   value={activeEventId}
                   onChange={(e) => setSelectedEventId(e.target.value)}
                 >
@@ -512,13 +597,13 @@ export function PresentationsPage({ fixedEventId }: { fixedEventId?: string }) {
                   icon={<Plus className="h-4 w-4" />}
                   onClick={() => setNewProposalOpen(true)}
                 >
-                  New Event
+                  {t('pres.newEvent')}
                 </Button>
               )}
             </div>
           ) : (
             <div>
-              <p className="text-[11px] uppercase tracking-wider text-amber-700 dark:text-amber-400 font-semibold">
+              <p className="text-[11px] uppercase tracking-wider text-champagne-600 dark:text-champagne-400 font-semibold">
                 Client Presentation
               </p>
               <h2 className="font-editorial text-lg font-bold">{activeEvent?.title}</h2>
@@ -527,8 +612,8 @@ export function PresentationsPage({ fixedEventId }: { fixedEventId?: string }) {
 
           <div className="flex flex-wrap items-center gap-2">
             {activeEvent && (
-              <div className="flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 py-1.5 text-xs">
-                <Users className="h-3.5 w-3.5 text-amber-700 dark:text-amber-400" />
+              <div className="flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 py-1.5 text-xs">
+                <Users className="h-3.5 w-3.5 text-champagne-600 dark:text-champagne-400" />
                 <input
                   type="number"
                   min={1}
@@ -551,7 +636,7 @@ export function PresentationsPage({ fixedEventId }: { fixedEventId?: string }) {
                   disabled={!canModifyEvent}
                   className="w-20 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono-num font-bold text-center"
                 />
-                <span className="text-[var(--text-muted)]">guests</span>
+                <span className="text-[var(--text-muted)]">{t('pres.guests')}</span>
               </div>
             )}
 
@@ -561,10 +646,23 @@ export function PresentationsPage({ fixedEventId }: { fixedEventId?: string }) {
               onChange={(e) => setPriceVisibility(e.target.value as PriceVisibility)}
               className="w-auto text-xs"
             >
-              <option value="itemized">Show Prices</option>
-              <option value="total_only">Total Only</option>
-              <option value="hidden">Hide Prices</option>
+              <option value="itemized">{t('pres.showPrices')}</option>
+              <option value="total_only">{t('pres.totalOnly')}</option>
+              <option value="hidden">{t('pres.hidePrices')}</option>
             </Select>
+
+            {priceVisibility !== 'hidden' && activeEvent && (
+              <button
+                type="button"
+                onClick={() => setShowcaseTab('proposal')}
+                className="rounded-lg border border-champagne-200 bg-champagne-50 px-3 py-1.5 text-xs font-semibold text-champagne-700 hover:bg-champagne-100 dark:border-champagne-900 dark:bg-champagne-950/50 dark:text-champagne-300 cursor-pointer whitespace-nowrap"
+              >
+                Total:{' '}
+                <span className="font-mono-num font-bold">
+                  {formatCurrency(activeEvent.net_selling_total, symbol, code)}
+                </span>
+              </button>
+            )}
 
             <Button
               size="sm"
@@ -574,55 +672,57 @@ export function PresentationsPage({ fixedEventId }: { fixedEventId?: string }) {
                 setTimeout(() => window.print(), 120);
               }}
             >
-              Print
+              {t('common.print')}
             </Button>
           </div>
         </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-3">
-          <div className="flex w-full sm:w-auto overflow-x-auto flex-nowrap sm:flex-wrap gap-1.5 pb-1 sm:pb-0">
-            {(
-              [
-                { id: 'plate3d', label: '3D Plate', icon: UtensilsCrossed },
-                { id: 'menus', label: 'Menus', icon: Sparkles },
-                { id: 'stages', label: 'Stages & Decor', icon: Layers },
-                { id: 'proposal', label: `Cart & Quote (${cartCount})`, icon: FileText },
-              ] as const
-            ).map((tab) => {
-              const Icon = tab.icon;
-              const active = showcaseTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setShowcaseTab(tab.id)}
-                  className={`flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
-                    active
-                      ? 'bg-gradient-to-r from-amber-700 to-rose-900 text-white shadow-sm'
-                      : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
-
-          {priceVisibility !== 'hidden' && activeEvent && (
-            <button
-              type="button"
-              onClick={() => setShowcaseTab('proposal')}
-              className="text-xs font-semibold text-amber-800 dark:text-amber-300 hover:underline cursor-pointer"
-            >
-              Total:{' '}
-              <span className="font-mono-num font-bold">
-                {formatCurrency(activeEvent.net_selling_total, symbol, code)}
-              </span>
-            </button>
-          )}
-        </div>
       </div>
+
+      {/* Main Content (Embedded shows md+ left rail; Standalone uses full-height dark left sidebar below) */}
+      <div className={fixedEventId ? 'grid grid-cols-1 gap-5 md:grid-cols-12 items-start' : 'space-y-5'}>
+        {fixedEventId && (
+          <aside className="no-print md:col-span-3 xl:col-span-2 md:sticky md:top-20 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2">
+            <p className="hidden md:block px-3 pb-1.5 pt-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--text-muted)]">
+              Showcase Sections
+            </p>
+            <div className="flex md:flex-col gap-1 overflow-x-auto pb-1 md:pb-0">
+              {showcaseNavItems.map((tab) => {
+                const Icon = tab.icon;
+                const active = showcaseTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setShowcaseTab(tab.id)}
+                    className={`relative flex shrink-0 items-center justify-between gap-2 md:w-full text-left rounded-lg px-3 py-2 text-xs font-medium transition-all cursor-pointer whitespace-nowrap ${
+                      active
+                        ? 'bg-champagne-50 text-champagne-700 font-semibold dark:bg-champagne-950/50 dark:text-champagne-300'
+                        : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {active && (
+                      <span className="hidden md:block absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-champagne-600 dark:bg-champagne-400" />
+                    )}
+                    <span className="inline-flex items-center gap-2">
+                      <Icon className="h-3.5 w-3.5 shrink-0" />
+                      {tab.label}
+                    </span>
+                    {tab.badge !== undefined && (
+                      <span className="rounded-md bg-champagne-100 px-1.5 py-0.5 text-[10px] font-bold text-champagne-700 dark:bg-champagne-900/60 dark:text-champagne-300">
+                        {tab.badge}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </aside>
+        )}
+
+        <div
+          key={showcaseTab}
+          className={`${fixedEventId ? 'md:col-span-9 xl:col-span-10' : ''} min-w-0 space-y-5 animate-me-fade-up`}
+        >
 
       {/* TAB 1: Interactive 3D Craft My Plate */}
       {showcaseTab === 'plate3d' && (
@@ -653,20 +753,20 @@ export function PresentationsPage({ fixedEventId }: { fixedEventId?: string }) {
                     alt={menu.name}
                     className="h-full w-full object-cover transition-transform duration-500 hover:scale-105"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent" />
+                  <div className="absolute inset-0 bg-gradient-to-t from-stone-950/85 via-stone-900/25 to-transparent" />
                   <div className="absolute bottom-3 left-4 right-4 flex items-end justify-between text-white">
                     <div>
                       <p className="font-editorial text-lg font-bold leading-snug">{menu.name}</p>
-                      <p className="text-[11px] text-amber-200">
+                      <p className="text-[11px] text-champagne-200">
                         {menu.dishes?.length ?? 0} Signature Dishes
                       </p>
                     </div>
                     {priceVisibility === 'itemized' && (
-                      <div className="rounded-xl bg-black/60 px-2.5 py-1 text-right backdrop-blur-sm">
-                        <p className="font-mono-num text-sm font-extrabold text-amber-300">
+                      <div className="rounded-lg bg-stone-950/70 px-2.5 py-1 text-right backdrop-blur-sm border border-white/10">
+                        <p className="font-mono-num text-sm font-extrabold text-champagne-200">
                           {formatCurrency(menu.per_person_selling_price, symbol, code)}
                         </p>
-                        <p className="text-[10px] text-stone-300">per plate</p>
+                        <p className="text-[10px] text-slate-300">per plate</p>
                       </div>
                     )}
                   </div>
@@ -749,8 +849,8 @@ export function PresentationsPage({ fixedEventId }: { fixedEventId?: string }) {
               onClick={() => setStageCategoryFilter('all')}
               className={`rounded-full px-3.5 py-1.5 text-xs font-semibold cursor-pointer ${
                 stageCategoryFilter === 'all'
-                  ? 'bg-gradient-to-r from-amber-700 to-rose-900 text-white'
-                  : 'bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-secondary)]'
+                  ? 'bg-[#1c1917] text-[#faf8f4] dark:bg-champagne-400 dark:text-[#111110] shadow-xs'
+                  : 'bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
               All Stages &amp; Services
@@ -762,8 +862,8 @@ export function PresentationsPage({ fixedEventId }: { fixedEventId?: string }) {
                 onClick={() => setStageCategoryFilter(cat.id)}
                 className={`rounded-full px-3.5 py-1.5 text-xs font-semibold cursor-pointer ${
                   stageCategoryFilter === cat.id
-                    ? 'bg-gradient-to-r from-amber-700 to-rose-900 text-white'
-                    : 'bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-secondary)]'
+                    ? 'bg-[#1c1917] text-[#faf8f4] dark:bg-champagne-400 dark:text-[#111110] shadow-xs'
+                    : 'bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 {cat.name}
@@ -784,9 +884,9 @@ export function PresentationsPage({ fixedEventId }: { fixedEventId?: string }) {
                       alt={item.name}
                       className="h-full w-full object-cover transition-transform duration-500 hover:scale-105"
                     />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
+                    <div className="absolute inset-0 bg-gradient-to-t from-stone-950/85 via-stone-900/20 to-transparent" />
                     <div className="absolute top-3 left-3">
-                      <Badge tone="amber">{item.category?.name ?? 'Event Setup'}</Badge>
+                      <Badge tone="blue">{item.category?.name ?? 'Event Setup'}</Badge>
                     </div>
                     {matchingServices.length > 0 && (
                       <div className="absolute top-3 right-3">
@@ -806,7 +906,7 @@ export function PresentationsPage({ fixedEventId }: { fixedEventId?: string }) {
                     <div className="flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-3">
                       {priceVisibility === 'itemized' ? (
                         <div>
-                          <p className="font-mono-num text-base font-extrabold text-amber-800 dark:text-amber-300">
+                          <p className="font-mono-num text-base font-extrabold text-champagne-700 dark:text-champagne-300">
                             {formatCurrency(item.selling_price, symbol, code)}
                           </p>
                           <p className="text-[11px] text-[var(--text-muted)]">
@@ -856,43 +956,43 @@ export function PresentationsPage({ fixedEventId }: { fixedEventId?: string }) {
                 <img
                   src={STAGE_IMAGES.royalStage}
                   alt="Celebration Banner"
-                  className="absolute inset-0 h-full w-full object-cover opacity-30"
+                  className="absolute inset-0 h-full w-full object-cover opacity-25"
                 />
-                <div className="absolute inset-0 bg-gradient-to-r from-stone-950/95 via-stone-900/85 to-rose-950/80" />
+                <div className="absolute inset-0 bg-gradient-to-r from-stone-950/95 via-stone-900/90 to-[#241e13]/85" />
                 <div className="relative z-10 flex flex-wrap items-start justify-between gap-6">
                   <div className="space-y-2">
-                    <p className="text-xs font-semibold uppercase tracking-[0.22em] text-amber-300">
+                    <p className="text-xs font-semibold uppercase tracking-[0.22em] text-champagne-300">
                       {settings?.business_name || 'MOIN EVENTS'} · Bespoke Celebration Proposal
                     </p>
                     <h2 className="font-editorial text-3xl sm:text-4xl font-bold text-white">
                       {activeEvent.title}
                     </h2>
-                    <div className="flex flex-wrap gap-4 pt-1 text-xs text-stone-200">
+                    <div className="flex flex-wrap gap-4 pt-1 text-xs text-slate-200">
                       <span className="inline-flex items-center gap-1.5">
-                        <Sparkles className="h-3.5 w-3.5 text-amber-300" />
+                        <Sparkles className="h-3.5 w-3.5 text-champagne-300" />
                         {activeEvent.event_type_name}
                       </span>
                       <span className="inline-flex items-center gap-1.5">
-                        <Calendar className="h-3.5 w-3.5 text-amber-300" />
+                        <Calendar className="h-3.5 w-3.5 text-champagne-300" />
                         {formatDate(activeEvent.event_date)} · {formatTime(activeEvent.start_time)}
                       </span>
                       <span className="inline-flex items-center gap-1.5">
-                        <MapPin className="h-3.5 w-3.5 text-amber-300" />
+                        <MapPin className="h-3.5 w-3.5 text-champagne-300" />
                         {activeEvent.venue_name}
                       </span>
                       <span className="inline-flex items-center gap-1.5">
-                        <Users className="h-3.5 w-3.5 text-amber-300" />
+                        <Users className="h-3.5 w-3.5 text-champagne-300" />
                         {activeEvent.guest_count} Guests
                       </span>
                     </div>
                   </div>
-                  <div className="rounded-2xl border border-amber-400/30 bg-black/50 px-5 py-3 text-right backdrop-blur-md">
-                    <p className="text-[11px] uppercase tracking-wider text-amber-200">
+                  <div className="rounded-xl border border-champagne-400/35 bg-stone-950/60 px-5 py-3 text-right backdrop-blur-md">
+                    <p className="text-[11px] uppercase tracking-wider text-champagne-200">
                       Proposal Reference
                     </p>
                     <p className="font-mono-num text-lg font-bold">{activeEvent.booking_ref}</p>
                     {activeEvent.customer?.full_name && (
-                      <p className="text-xs text-stone-300">
+                      <p className="text-xs text-slate-300">
                         Prepared for {activeEvent.customer.full_name}
                       </p>
                     )}
@@ -910,7 +1010,7 @@ export function PresentationsPage({ fixedEventId }: { fixedEventId?: string }) {
                     <button
                       type="button"
                       onClick={() => setShowcaseTab('plate3d')}
-                      className="no-print text-xs font-semibold text-amber-700 dark:text-amber-400 hover:underline cursor-pointer"
+                      className="no-print text-xs font-semibold text-champagne-600 dark:text-champagne-400 hover:underline cursor-pointer"
                     >
                       + Craft a Custom 3D Plate
                     </button>
@@ -947,7 +1047,7 @@ export function PresentationsPage({ fixedEventId }: { fixedEventId?: string }) {
                                     .join(', ') || em.notes || 'Curated Catering Selection'}
                                 </p>
                                 {priceVisibility === 'itemized' && (
-                                  <p className="mt-0.5 font-mono-num text-xs font-semibold text-amber-800 dark:text-amber-300">
+                                  <p className="mt-0.5 font-mono-num text-xs font-semibold text-champagne-700 dark:text-champagne-300">
                                     {formatCurrency(em.per_person_price, symbol, code)} / plate
                                   </p>
                                 )}
@@ -979,7 +1079,7 @@ export function PresentationsPage({ fixedEventId }: { fixedEventId?: string }) {
                     <button
                       type="button"
                       onClick={() => setShowcaseTab('stages')}
-                      className="no-print text-xs font-semibold text-amber-700 dark:text-amber-400 hover:underline cursor-pointer"
+                      className="no-print text-xs font-semibold text-champagne-600 dark:text-champagne-400 hover:underline cursor-pointer"
                     >
                       + Add Stages or Services
                     </button>
@@ -1010,7 +1110,7 @@ export function PresentationsPage({ fixedEventId }: { fixedEventId?: string }) {
                         ) : (
                           activeServices.map((s) => (
                             <tr key={s.id}>
-                              <td className="px-4 py-3 font-semibold text-amber-800 dark:text-amber-300">
+                              <td className="px-4 py-3 font-semibold text-champagne-700 dark:text-champagne-300">
                                 {s.category_name}
                               </td>
                               <td className="px-4 py-3">
@@ -1053,13 +1153,13 @@ export function PresentationsPage({ fixedEventId }: { fixedEventId?: string }) {
                 {schedule.length > 0 && (
                   <section className="space-y-3">
                     <h3 className="font-editorial text-lg font-bold">Event Day Runsheet</h3>
-                    <div className="space-y-2 border-l-2 border-amber-500/40 pl-4">
+                    <div className="space-y-2 border-l-2 border-champagne-400/50 pl-4">
                       {schedule.map((slot) => (
                         <div
                           key={slot.id}
                           className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/40 px-4 py-2.5"
                         >
-                          <p className="font-mono-num text-xs font-bold text-amber-700 dark:text-amber-300">
+                          <p className="font-mono-num text-xs font-bold text-champagne-600 dark:text-champagne-400">
                             {formatTime(slot.time_slot)}
                           </p>
                           <p className="font-semibold text-sm">{slot.title}</p>
@@ -1074,9 +1174,9 @@ export function PresentationsPage({ fixedEventId }: { fixedEventId?: string }) {
 
                 {/* Customer Investment Summary */}
                 {priceVisibility !== 'hidden' && (
-                  <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-amber-500/30 bg-gradient-to-r from-amber-50/80 to-rose-50/70 dark:from-amber-950/35 dark:to-rose-950/25 p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-champagne-200 bg-champagne-50/70 dark:border-champagne-900/60 dark:bg-champagne-950/30 p-5">
                     <div>
-                      <p className="text-xs font-semibold uppercase tracking-wider text-amber-800 dark:text-amber-300">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-champagne-700 dark:text-champagne-300">
                         Total Celebration Package Investment
                       </p>
                       <p className="text-xs text-[var(--text-muted)]">
@@ -1085,7 +1185,7 @@ export function PresentationsPage({ fixedEventId }: { fixedEventId?: string }) {
                       </p>
                     </div>
                     <div className="text-right">
-                      <p className="font-mono-num text-3xl font-extrabold text-amber-900 dark:text-amber-200">
+                      <p className="font-mono-num text-3xl font-extrabold text-champagne-800 dark:text-champagne-200">
                         {formatCurrency(activeEvent.net_selling_total, symbol, code)}
                       </p>
                       {activeEvent.discount_amount > 0 && (
@@ -1106,7 +1206,7 @@ export function PresentationsPage({ fixedEventId }: { fixedEventId?: string }) {
                   <div className="flex flex-wrap gap-2">
                     <Button
                       variant="outline"
-                      icon={<Sparkles className="h-4 w-4 text-amber-600" />}
+                      icon={<Sparkles className="h-4 w-4 text-champagne-600 dark:text-champagne-400" />}
                       onClick={() => void handleDraftQuote()}
                     >
                       Generate Welcome Quote Copy
@@ -1192,7 +1292,7 @@ export function PresentationsPage({ fixedEventId }: { fixedEventId?: string }) {
                               }
                               window.open(data.signedUrl, '_blank', 'noopener,noreferrer');
                             }}
-                            className="text-amber-700 hover:underline font-medium cursor-pointer"
+                            className="text-champagne-600 dark:text-champagne-400 hover:underline font-medium cursor-pointer"
                           >
                             Open File
                           </button>
@@ -1206,6 +1306,10 @@ export function PresentationsPage({ fixedEventId }: { fixedEventId?: string }) {
           )}
         </>
       )}
+
+      {/* Closing Left-Side Section Tabs Layout */}
+        </div>
+      </div>
 
       {/* New Client Proposal Event Modal */}
       <Modal
@@ -1302,7 +1406,7 @@ export function PresentationsPage({ fixedEventId }: { fixedEventId?: string }) {
       >
         <div className="space-y-4">
           {draftingAi && (
-            <p className="text-xs text-amber-700 dark:text-amber-300 animate-pulse">
+            <p className="text-xs text-champagne-600 dark:text-champagne-400 animate-pulse">
               Polishing bespoke hospitality copy...
             </p>
           )}
@@ -1327,6 +1431,143 @@ export function PresentationsPage({ fixedEventId }: { fixedEventId?: string }) {
           </div>
         </div>
       </Modal>
+    </div>
+  );
+
+  if (fixedEventId) {
+    return mainShowcaseBody;
+  }
+
+  return (
+    <div className="flex min-h-screen bg-[var(--bg-app)] text-[var(--text-primary)]">
+      <TopFetchProgressBar />
+
+      {/* Desktop & Split-Screen Dark Left Sidebar */}
+      <aside className="no-print hidden md:flex sticky top-0 h-screen w-[228px] lg:w-[244px] shrink-0 flex-col border-r border-stone-800/80 dark:border-zinc-800 bg-[var(--bg-sidebar)] text-white">
+        <div className="flex h-14 items-center gap-2.5 border-b border-white/[0.08] px-3.5">
+          <BrandLogo size="sm" brandName={brandName} />
+          <div className="min-w-0 leading-tight">
+            <p className="truncate font-editorial text-sm font-semibold tracking-wide text-white">
+              {brandName}
+            </p>
+            <p className="truncate text-[10px] font-medium uppercase tracking-wider text-champagne-300/90">
+              Presentation Lounge
+            </p>
+          </div>
+        </div>
+
+        {renderPresenterNav(false)}
+
+        <div className="border-t border-white/[0.08] p-2.5">
+          <div className="flex items-center gap-2.5 rounded-lg bg-white/[0.05] px-2.5 py-2">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-champagne-400/20 text-xs font-bold text-champagne-200">
+              {presenterInitials}
+            </div>
+            <div className="min-w-0 flex-1 leading-tight">
+              <p className="truncate text-xs font-semibold text-white">
+                {profile?.full_name || 'Presenter'}
+              </p>
+              <p className="truncate text-[10px] uppercase tracking-wider text-slate-400">
+                Presenter
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void signOut()}
+              title="Sign out"
+              className="rounded-md p-1.5 text-slate-400 hover:bg-rose-500/20 hover:text-rose-300 cursor-pointer"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      {/* Mobile Slide-Out Sidebar Drawer */}
+      {mobileMenuOpen && (
+        <div className="no-print fixed inset-0 z-50 flex md:hidden">
+          <div
+            className="fixed inset-0 bg-stone-950/65 backdrop-blur-xs"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+          <aside className="relative z-10 flex w-[264px] max-w-[85vw] flex-col bg-[var(--bg-sidebar)] text-white shadow-2xl">
+            <div className="flex h-14 items-center justify-between border-b border-white/[0.08] px-4">
+              <div className="flex items-center gap-2.5">
+                <BrandLogo size="sm" brandName={brandName} />
+                <span className="font-display text-sm font-bold">{brandName}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(false)}
+                className="rounded-md p-1.5 text-slate-400 hover:bg-white/[0.08] hover:text-white cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            {renderPresenterNav(true)}
+            <div className="border-t border-white/[0.08] p-3 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="truncate text-xs font-semibold text-white">
+                  {profile?.full_name || 'Presenter'}
+                </p>
+                <p className="text-[10px] uppercase tracking-wider text-slate-400">Presenter</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void signOut()}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-rose-500/20 hover:text-rose-200 cursor-pointer"
+              >
+                <LogOut className="h-3.5 w-3.5" /> Sign Out
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {/* Main Content Area */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="no-print sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/85 px-4 backdrop-blur-md sm:px-6">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              className="rounded-lg border border-[var(--border-subtle)] p-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] md:hidden cursor-pointer"
+              aria-label="Open presenter menu"
+            >
+              <MenuIcon className="h-4 w-4" />
+            </button>
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="hidden sm:inline text-xs font-medium text-[var(--text-muted)]">
+                {t('portal.presentationLounge')}
+              </span>
+              <span className="hidden sm:inline text-xs text-[var(--text-muted)]">/</span>
+              <h1 className="truncate font-display text-sm sm:text-base font-semibold text-[var(--text-primary)]">
+                {activeShowcaseMeta.label}
+              </h1>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <LanguageSwitcher variant="surface" />
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2 text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+              aria-label="Toggle theme"
+            >
+              {resolvedTheme === 'dark' ? (
+                <Sun className="h-4 w-4 text-amber-400" />
+              ) : (
+                <Moon className="h-4 w-4" />
+              )}
+            </button>
+          </div>
+        </header>
+
+        <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 sm:p-6">
+          {mainShowcaseBody}
+        </main>
+      </div>
     </div>
   );
 }

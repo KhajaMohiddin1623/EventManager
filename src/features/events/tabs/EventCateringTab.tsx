@@ -292,7 +292,7 @@ export function EventCateringTab({
                 onClick={() => setBrowseView('menus')}
                 className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold transition-colors cursor-pointer ${
                   browseView === 'menus'
-                    ? 'bg-gradient-to-r from-amber-700 to-rose-900 text-white shadow-xs'
+                    ? 'bg-[#1c1917] text-[#faf8f4] dark:bg-champagne-400 dark:text-[#111110] shadow-xs'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
@@ -304,7 +304,7 @@ export function EventCateringTab({
                 onClick={() => setBrowseView('dishes')}
                 className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold transition-colors cursor-pointer ${
                   browseView === 'dishes'
-                    ? 'bg-gradient-to-r from-amber-700 to-rose-900 text-white shadow-xs'
+                    ? 'bg-[#1c1917] text-[#faf8f4] dark:bg-champagne-400 dark:text-[#111110] shadow-xs'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
@@ -684,7 +684,7 @@ export function EventCateringTab({
                     setPreferredKitchenLanguage(next);
                   }}
                   aria-label="Preferred ingredient sheet language"
-                  className="h-8 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 text-xs font-medium"
+                  className="h-8 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-stone-950 px-2.5 text-xs font-medium"
                 >
                   <option value="Telugu">Telugu (తెలుగు)</option>
                   <option value="Hindi">Hindi (हिन्दी)</option>
@@ -766,7 +766,7 @@ export function EventCateringTab({
             </p>
           ) : (
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 uppercase text-slate-500">
+              <thead className="border-b border-slate-100 dark:border-stone-800 bg-slate-50/70 dark:bg-stone-950/40 uppercase text-slate-500">
                 <tr>
                   <th className="px-5 py-2.5">#</th>
                   <th className="px-5 py-2.5">Ingredient ({preferredLang})</th>
@@ -775,7 +775,7 @@ export function EventCateringTab({
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tbody className="divide-y divide-slate-100 dark:divide-stone-800">
                 {computedRequirements.map((req, idx) => {
                   const tName = translateTermBuiltIn(req.name, preferredLang, 'ingredient');
                   const tUnit = translateTermBuiltIn(req.unit, preferredLang, 'unit');

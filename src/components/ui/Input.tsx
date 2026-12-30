@@ -8,7 +8,7 @@ interface FieldWrapperProps {
 }
 
 const baseInputClass =
-  'w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-amber-600 focus:outline-none focus:ring-2 focus:ring-amber-500/20 disabled:opacity-60';
+  'w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-champagne-500 focus:outline-none focus:ring-2 focus:ring-champagne-400/20 disabled:opacity-60 transition-colors';
 
 export function Input({
   label,

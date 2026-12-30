@@ -21,6 +21,7 @@ import { fetchEventServices } from '../../services/catalogService';
 import { fetchEventMenus, fetchMenus } from '../../services/cateringInventoryService';
 import type { BookingStatus, CateringMode } from '../../types/database';
 import { useAuth } from '../../contexts/AuthContext';
+import { useLanguage } from '../../contexts/LanguageContext';
 import { formatCurrency, formatDate, formatTime, getErrorMessage } from '../../lib/formatters';
 import { buildPaymentReminderUrl } from '../../lib/whatsapp';
 import { resolveCatalogItemImage, resolveMenuImage } from '../../lib/visualAssets';
@@ -28,6 +29,7 @@ import { Card, CardContent, CardHeader } from '../../components/ui/Card';
 import { Input, Select, Textarea } from '../../components/ui/Input';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
+import { PortalSkeleton } from '../../components/ui/Loading';
 import { useToast } from '../../components/ui/Toast';
 import {
   BookingStatusBadge,
@@ -66,6 +68,7 @@ export function EventWorkspacePage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const { profile, settings, hasPermission, isOwner } = useAuth();
+  const { t } = useLanguage();
   const { pushToast } = useToast();
 
   const requestedTab = (searchParams.get('tab') as WorkspaceTabId) || 'overview';
@@ -194,7 +197,7 @@ export function EventWorkspacePage() {
   };
 
   if (isLoading) {
-    return <div className="py-12 text-center text-sm text-slate-500">Loading event workspace...</div>;
+    return <PortalSkeleton statCards={4} panels={2} />;
   }
 
   if (error || !event) {
@@ -299,12 +302,12 @@ export function EventWorkspacePage() {
             <button
               type="button"
               onClick={() => navigate('/events')}
-              className="inline-flex items-center gap-1 text-xs font-medium text-[var(--text-muted)] hover:text-amber-700 cursor-pointer"
+              className="inline-flex items-center gap-1 text-xs font-medium text-[var(--text-muted)] hover:text-champagne-600 dark:hover:text-champagne-400 cursor-pointer"
             >
-              <ArrowLeft className="h-3.5 w-3.5" /> Back to Events
+              <ArrowLeft className="h-3.5 w-3.5" /> {t('event.back')}
             </button>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="font-mono-num rounded-md bg-[var(--bg-subtle)] px-2 py-0.5 text-xs font-bold text-amber-800 dark:text-amber-300">
+              <span className="font-mono-num rounded-md bg-champagne-50 px-2 py-0.5 text-xs font-bold text-champagne-700 dark:bg-champagne-950/60 dark:text-champagne-300">
                 {event.booking_ref}
               </span>
               <h2 className="font-editorial text-2xl font-bold">{event.title}</h2>
@@ -341,7 +344,7 @@ export function EventWorkspacePage() {
                 icon={<MessageCircle className="h-3.5 w-3.5 text-emerald-600" />}
                 onClick={handleSendWhatsAppReminder}
               >
-                Remind on WhatsApp
+                {t('event.remindWhatsapp')}
               </Button>
             )}
             {hasPermission('can_create_bookings') && (
@@ -351,7 +354,7 @@ export function EventWorkspacePage() {
                 icon={<Copy className="h-3.5 w-3.5" />}
                 onClick={() => setDuplicateOpen(true)}
               >
-                Duplicate
+                {t('event.duplicate')}
               </Button>
             )}
           </div>
@@ -379,7 +382,7 @@ export function EventWorkspacePage() {
         <Card>
           <CardContent className="p-3.5">
             <p className="text-[11px] text-[var(--text-muted)]">Balance Due</p>
-            <p className="font-mono-num text-base font-bold text-amber-700 dark:text-amber-400">
+            <p className="font-mono-num text-base font-bold text-champagne-700 dark:text-champagne-300">
               {formatCurrency(balance, symbol, code)}
             </p>
           </CardContent>
@@ -394,27 +397,37 @@ export function EventWorkspacePage() {
         </Card>
       </div>
 
-      {/* Event Lifecycle Tabs */}
-      <div className="no-print flex gap-1.5 overflow-x-auto border-b border-[var(--border-subtle)] pb-2.5">
-        {visibleTabs.map((tab) => {
-          const isActive = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setSearchParams({ tab: tab.id })}
-              className={`shrink-0 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all cursor-pointer ${
-                isActive
-                  ? 'bg-gradient-to-r from-amber-700 to-rose-900 text-white shadow-xs'
-                  : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]'
-              }`}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
-      </div>
+      {/* Main Workspace with Left-Side Section Tabs */}
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-12 items-start">
+        <aside className="no-print md:col-span-3 xl:col-span-2 md:sticky md:top-20 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2">
+          <p className="hidden md:block px-3 pb-1.5 pt-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--text-muted)]">
+            {t('event.sections')}
+          </p>
+          <div className="flex md:flex-col gap-1 overflow-x-auto pb-1 md:pb-0">
+            {visibleTabs.map((tab) => {
+              const isActive = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setSearchParams({ tab: tab.id })}
+                  className={`relative shrink-0 md:w-full text-left rounded-lg px-3 py-2 text-xs font-medium transition-all cursor-pointer whitespace-nowrap ${
+                    isActive
+                      ? 'bg-champagne-50 text-champagne-700 font-semibold dark:bg-champagne-950/50 dark:text-champagne-300'
+                      : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {isActive && (
+                    <span className="hidden md:block absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-champagne-600 dark:bg-champagne-400" />
+                  )}
+                  {t(`event.tab.${tab.id}`, tab.label)}
+                </button>
+              );
+            })}
+          </div>
+        </aside>
 
+        <div key={activeTab} className="md:col-span-9 xl:col-span-10 min-w-0 space-y-5 animate-me-fade-up">
       {activeTab === 'overview' && (
         <div className="space-y-5">
           {/* Customer Selections Summary (Stage, Decor & Menu from Presenter) */}
@@ -843,6 +856,8 @@ export function EventWorkspacePage() {
         />
       )}
       {activeTab === 'closure' && <EventClosureTab event={event} allowEdit={hasFullEventAccess} />}
+        </div>
+      </div>
 
       <DuplicateEventModal
         sourceEvent={duplicateOpen ? event : null}

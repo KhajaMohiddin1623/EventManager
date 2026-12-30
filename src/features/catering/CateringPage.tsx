@@ -420,10 +420,10 @@ export function CateringPage() {
           <button
             type="button"
             onClick={() => setTab('menus')}
-            className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 font-semibold cursor-pointer ${
+            className={`flex items-center gap-1.5 rounded-lg px-3.5 py-2 font-semibold cursor-pointer ${
               tab === 'menus'
-                ? 'bg-gradient-to-r from-amber-700 to-rose-900 text-white'
-                : 'text-[var(--text-secondary)]'
+                ? 'bg-[#1c1917] text-[#faf8f4] dark:bg-champagne-400 dark:text-[#111110] shadow-xs'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >
             <UtensilsCrossed className="h-3.5 w-3.5" /> Menus
@@ -431,10 +431,10 @@ export function CateringPage() {
           <button
             type="button"
             onClick={() => setTab('recipes')}
-            className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 font-semibold cursor-pointer ${
+            className={`flex items-center gap-1.5 rounded-lg px-3.5 py-2 font-semibold cursor-pointer ${
               tab === 'recipes'
-                ? 'bg-gradient-to-r from-amber-700 to-rose-900 text-white'
-                : 'text-[var(--text-secondary)]'
+                ? 'bg-[#1c1917] text-[#faf8f4] dark:bg-champagne-400 dark:text-[#111110] shadow-xs'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >
             <ChefHat className="h-3.5 w-3.5" /> Recipes
@@ -631,7 +631,7 @@ export function CateringPage() {
                         </h3>
                         <p className="text-xs text-[var(--text-muted)]">
                           {recipe.category} · Base {recipe.base_servings} servings ·{' '}
-                          <span className="font-mono-num font-semibold text-amber-800 dark:text-amber-300">
+                          <span className="font-mono-num font-semibold text-champagne-700 dark:text-champagne-300">
                             {formatCurrency(dishPrice, symbol, code)}/plate
                           </span>
                         </p>
@@ -822,7 +822,7 @@ export function CateringPage() {
             {recipeIngs.map((ing, idx) => (
               <div key={idx} className="grid grid-cols-12 gap-2 items-center">
                 <select
-                  className="col-span-6 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-2 text-xs"
+                  className="col-span-6 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-stone-950 px-2.5 py-2 text-xs"
                   value={ing.inventory_item_id}
                   onChange={(e) => {
                     const chosen = inventoryItems.find((i) => i.id === e.target.value);
@@ -849,7 +849,7 @@ export function CateringPage() {
                   type="number"
                   step="0.001"
                   min={0.001}
-                  className="col-span-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-2 text-xs font-mono-num"
+                  className="col-span-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-stone-950 px-2.5 py-2 text-xs font-mono-num"
                   value={ing.quantity_per_base}
                   onChange={(e) =>
                     setRecipeIngs((prev) =>
@@ -860,7 +860,7 @@ export function CateringPage() {
                   }
                 />
                 <select
-                  className="col-span-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-2 text-xs"
+                  className="col-span-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-stone-950 px-2 py-2 text-xs"
                   value={ing.unit}
                   onChange={(e) =>
                     setRecipeIngs((prev) =>
@@ -949,7 +949,7 @@ export function CateringPage() {
           />
           <div className="space-y-1.5">
             <label className="block text-xs font-medium">Select Dishes / Recipes</label>
-            <div className="max-h-40 overflow-y-auto space-y-1 rounded-lg border border-slate-200 dark:border-slate-800 p-2">
+            <div className="max-h-40 overflow-y-auto space-y-1 rounded-lg border border-slate-200 dark:border-stone-800 p-2">
               {recipes.map((r) => (
                 <label key={r.id} className="flex items-center gap-2 text-xs cursor-pointer">
                   <input

@@ -5,9 +5,11 @@ import { format } from 'date-fns';
 import { CalendarDays, CreditCard, MapPin, Plus, Users, Wallet } from 'lucide-react';
 import { fetchEvents } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
+import { useLanguage } from '../../contexts/LanguageContext';
 import { formatCurrency, formatDate, formatTime } from '../../lib/formatters';
 import { Card, CardContent, CardHeader } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
+import { ListRowsSkeleton } from '../../components/ui/Loading';
 import { BookingStatusBadge } from '../../components/shared/StatusBadges';
 import { EventCalendar } from '../calendar/EventCalendar';
 import { QuickBookingModal } from '../events/QuickBookingModal';
@@ -15,6 +17,7 @@ import { QuickBookingModal } from '../events/QuickBookingModal';
 export function DashboardPage() {
   const navigate = useNavigate();
   const { settings, hasPermission, isOwner } = useAuth();
+  const { t } = useLanguage();
   const [todayStr] = useState(() => format(new Date(), 'yyyy-MM-dd'));
   const [quickBookOpen, setQuickBookOpen] = useState(false);
   const [quickBookDate, setQuickBookDate] = useState<string | undefined>(undefined);
@@ -58,10 +61,10 @@ export function DashboardPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="font-editorial text-2xl font-bold text-[var(--text-primary)]">
-            Upcoming Celebrations
+            {t('dash.title')}
           </h2>
           <p className="text-xs text-[var(--text-muted)]">
-            Select any event to manage menus, stages, crew, and finances.
+            {t('dash.subtitle')}
           </p>
         </div>
 
@@ -75,7 +78,7 @@ export function DashboardPage() {
                 setQuickBookOpen(true);
               }}
             >
-              Book Event
+              {t('dash.bookEvent')}
             </Button>
           )}
         </div>
@@ -86,10 +89,10 @@ export function DashboardPage() {
         <Card>
           <CardContent className="flex items-center justify-between">
             <div>
-              <p className="text-xs text-[var(--text-muted)]">Upcoming Events</p>
+              <p className="text-xs text-[var(--text-muted)]">{t('dash.upcomingEvents')}</p>
               <p className="mt-1 font-mono-num text-2xl font-bold">{stats.upcomingCount}</p>
             </div>
-            <div className="rounded-xl bg-[var(--bg-subtle)] p-2.5 text-amber-700 dark:text-amber-400">
+            <div className="rounded-xl bg-champagne-50 p-2.5 text-champagne-600 dark:bg-champagne-950/50 dark:text-champagne-400">
               <CalendarDays className="h-5 w-5" />
             </div>
           </CardContent>
@@ -98,12 +101,12 @@ export function DashboardPage() {
         <Card>
           <CardContent className="flex items-center justify-between">
             <div>
-              <p className="text-xs text-[var(--text-muted)]">Total Guests</p>
+              <p className="text-xs text-[var(--text-muted)]">{t('dash.totalGuests')}</p>
               <p className="mt-1 font-mono-num text-2xl font-bold">
                 {stats.totalGuests.toLocaleString('en-IN')}
               </p>
             </div>
-            <div className="rounded-xl bg-[var(--bg-subtle)] p-2.5 text-amber-700 dark:text-amber-400">
+            <div className="rounded-xl bg-slate-100 p-2.5 text-slate-600 dark:bg-zinc-800 dark:text-zinc-300">
               <Users className="h-5 w-5" />
             </div>
           </CardContent>
@@ -113,12 +116,12 @@ export function DashboardPage() {
           <Card>
             <CardContent className="flex items-center justify-between">
               <div>
-                <p className="text-xs text-[var(--text-muted)]">Balance Due</p>
-                <p className="mt-1 font-mono-num text-2xl font-bold text-amber-800 dark:text-amber-300">
+                <p className="text-xs text-[var(--text-muted)]">{t('dash.balanceDue')}</p>
+                <p className="mt-1 font-mono-num text-2xl font-bold text-champagne-700 dark:text-champagne-300">
                   {formatCurrency(stats.outstanding, symbol, code)}
                 </p>
               </div>
-              <div className="rounded-xl bg-[var(--bg-subtle)] p-2.5 text-emerald-700 dark:text-emerald-400">
+              <div className="rounded-xl bg-emerald-50 p-2.5 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-400">
                 <CreditCard className="h-5 w-5" />
               </div>
             </CardContent>
@@ -129,15 +132,15 @@ export function DashboardPage() {
             onClick={() => navigate('/my-wallet')}
             className="text-left cursor-pointer"
           >
-            <Card className="h-full hover:border-amber-500 transition-colors">
+            <Card className="h-full hover:border-champagne-400 transition-colors">
               <CardContent className="flex items-center justify-between">
                 <div>
-                  <p className="text-xs text-[var(--text-muted)]">My Wallet &amp; Spend</p>
-                  <p className="mt-1 text-sm font-bold text-amber-800 dark:text-amber-300">
-                    Salary &amp; Cash Log &rarr;
+                  <p className="text-xs text-[var(--text-muted)]">{t('dash.myWallet')}</p>
+                  <p className="mt-1 text-sm font-bold text-champagne-700 dark:text-champagne-300">
+                    {t('dash.salaryCashLog')} &rarr;
                   </p>
                 </div>
-                <div className="rounded-xl bg-[var(--bg-subtle)] p-2.5 text-emerald-700 dark:text-emerald-400">
+                <div className="rounded-xl bg-emerald-50 p-2.5 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-400">
                   <Wallet className="h-5 w-5" />
                 </div>
               </CardContent>
@@ -150,18 +153,16 @@ export function DashboardPage() {
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         <Card className="xl:col-span-5">
           <CardHeader
-            title="Scheduled Events"
+            title={t('dash.scheduledEvents')}
             action={
               <Button variant="ghost" size="sm" onClick={() => navigate('/events')}>
-                All Events
+                {t('dash.allEvents')}
               </Button>
             }
           />
           <CardContent className="space-y-3">
             {isLoading ? (
-              <p className="py-8 text-center text-xs text-[var(--text-muted)]">
-                Loading events...
-              </p>
+              <ListRowsSkeleton rows={4} />
             ) : upcomingEvents.length === 0 ? (
               <p className="py-8 text-center text-xs text-[var(--text-muted)]">
                 No upcoming events yet. Click <strong>Book Event</strong> to create your first event.
@@ -172,7 +173,7 @@ export function DashboardPage() {
                   key={ev.id}
                   type="button"
                   onClick={() => navigate(`/events/${ev.id}`)}
-                  className="w-full rounded-2xl border border-[var(--border-subtle)] p-3.5 text-left transition-colors hover:border-amber-500 hover:bg-[var(--bg-subtle)]/50 cursor-pointer"
+                  className="w-full rounded-xl border border-[var(--border-subtle)] p-3.5 text-left transition-colors hover:border-champagne-400 hover:bg-[var(--bg-subtle)]/60 cursor-pointer"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <p className="font-semibold text-sm truncate">{ev.title}</p>
@@ -197,10 +198,10 @@ export function DashboardPage() {
 
         <Card className="xl:col-span-7">
           <CardHeader
-            title="Event Calendar"
+            title={t('dash.eventCalendar')}
             action={
               <Button variant="ghost" size="sm" onClick={() => navigate('/calendar')}>
-                Full View
+                {t('dash.fullView')}
               </Button>
             }
           />

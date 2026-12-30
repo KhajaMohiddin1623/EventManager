@@ -2,8 +2,10 @@ import type { ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { ShieldAlert, Database } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
+import { useLanguage } from '../../contexts/LanguageContext';
 import type { PermissionKey } from '../../types/database';
 import { supabaseConfigError } from '../../lib/supabase';
+import { BrandScreenLoader } from '../ui/Loading';
 import { Button } from '../ui/Button';
 
 export function ProtectedRoute({
@@ -31,6 +33,7 @@ export function ProtectedRoute({
     isPresenter,
     isStaffUser,
   } = useAuth();
+  const { t } = useLanguage();
   const location = useLocation();
 
   if (!isConfigured) {
@@ -78,14 +81,10 @@ export function ProtectedRoute({
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[var(--bg-app)]">
-        <div className="flex flex-col items-center gap-3">
-          <div className="h-9 w-9 animate-spin rounded-full border-3 border-amber-700 border-t-transparent" />
-          <p className="text-sm text-stone-500 dark:text-stone-400">
-            Preparing MOIN EVENTS Studio...
-          </p>
-        </div>
-      </div>
+      <BrandScreenLoader
+        label={t('auth.preparing')}
+        sublabel={t('auth.preparingSub')}
+      />
     );
   }
 
@@ -101,7 +100,7 @@ export function ProtectedRoute({
             <ShieldAlert className="h-6 w-6" />
           </div>
           <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
-            Waiting for Owner Approval
+            {t('auth.waitingTitle')}
           </h2>
           <p className="text-sm text-slate-600 dark:text-slate-400">
             {authError
@@ -112,7 +111,7 @@ export function ProtectedRoute({
           </p>
           <div className="pt-2 flex justify-center">
             <Button variant="outline" onClick={() => void signOut()}>
-              Sign Out
+              {t('common.signOut')}
             </Button>
           </div>
         </div>

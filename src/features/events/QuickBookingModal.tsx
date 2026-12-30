@@ -214,12 +214,12 @@ export function QuickBookingModal({
     >
       <form className="space-y-5" onSubmit={(e) => e.preventDefault()}>
         {/* Customer Mode */}
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 p-4 space-y-3">
+        <div className="rounded-xl border border-slate-200 dark:border-stone-800 bg-slate-50/70 dark:bg-stone-950/50 p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               Customer Information
             </span>
-            <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-0.5 text-xs">
+            <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-stone-900 p-0.5 text-xs">
               <button
                 type="button"
                 onClick={() => {
@@ -256,7 +256,7 @@ export function QuickBookingModal({
                 onChange={(e) => setCustomerSearch(e.target.value)}
               />
               {customers.length > 0 && (
-                <div className="max-h-32 overflow-y-auto rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 divide-y divide-slate-100 dark:divide-slate-800">
+                <div className="max-h-32 overflow-y-auto rounded-lg border border-slate-200 dark:border-stone-800 bg-white dark:bg-stone-900 divide-y divide-slate-100 dark:divide-stone-800">
                   {customers.slice(0, 6).map((c) => (
                     <button
                       key={c.id}
@@ -264,7 +264,7 @@ export function QuickBookingModal({
                       onClick={() => handleSelectExistingCustomer(c)}
                       className="flex w-full items-center justify-between px-3 py-2 text-left text-xs hover:bg-amber-50/70 dark:hover:bg-amber-950/30 cursor-pointer"
                     >
-                      <span className="font-medium text-slate-900 dark:text-slate-100">
+                      <span className="font-medium text-stone-900 dark:text-slate-100">
                         {c.full_name}
                       </span>
                       <span className="font-mono-num text-slate-500">{c.phone}</span>
@@ -404,8 +404,8 @@ export function QuickBookingModal({
                     onClick={() => toggleService(service)}
                     className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
                       active
-                        ? 'border-amber-700 bg-amber-50 text-amber-800 dark:border-amber-500 dark:bg-amber-950/60 dark:text-amber-300'
-                        : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                        ? 'border-champagne-600 bg-champagne-50 text-champagne-700 dark:border-champagne-500 dark:bg-champagne-950/60 dark:text-champagne-300'
+                        : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-stone-800'
                     }`}
                   >
                     {service}
@@ -422,7 +422,7 @@ export function QuickBookingModal({
           {...register('internalNotes')}
         />
 
-        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 dark:border-slate-800 pt-4">
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 dark:border-stone-800 pt-4">
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>

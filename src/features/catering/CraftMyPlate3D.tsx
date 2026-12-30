@@ -802,14 +802,14 @@ export function CraftMyPlate3D({
                   onClick={() => toggleDish(recipe.id)}
                   className={`flex items-center gap-3 rounded-2xl border p-2.5 transition-all cursor-grab active:cursor-grabbing ${
                     isSelected
-                      ? 'border-amber-600 bg-amber-50/75 dark:bg-amber-950/35'
-                      : 'border-[var(--border-subtle)] hover:border-amber-400 hover:bg-[var(--bg-subtle)]/60'
+                      ? 'border-champagne-600 bg-champagne-50/75 dark:bg-champagne-950/35'
+                      : 'border-[var(--border-subtle)] hover:border-champagne-400 hover:bg-[var(--bg-subtle)]/60'
                   }`}
                 >
                   {renderDishBadge(recipe)}
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold">{recipe.name}</p>
-                    <p className="font-mono-num text-xs font-bold text-amber-800 dark:text-amber-300">
+                    <p className="font-mono-num text-xs font-bold text-champagne-700 dark:text-champagne-300">
                       {formatCurrency(price, currencySymbol, currencyCode)} / plate
                     </p>
                   </div>
@@ -900,7 +900,7 @@ export function CraftMyPlate3D({
               <p className="text-[11px] text-[var(--text-muted)]">
                 Per Plate ({selectedItems.length} {selectedItems.length === 1 ? 'dish' : 'dishes'})
               </p>
-              <p className="font-mono-num text-lg sm:text-xl font-extrabold text-amber-800 dark:text-amber-300">
+              <p className="font-mono-num text-lg sm:text-xl font-extrabold text-champagne-700 dark:text-champagne-300">
                 {formatCurrency(totals.perPlateCost, currencySymbol, currencyCode)}
               </p>
             </div>

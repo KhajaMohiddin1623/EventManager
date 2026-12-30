@@ -366,7 +366,7 @@ export function InventoryListMakerPage() {
                   }}
                   className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                     preferredLang === lang
-                      ? 'bg-gradient-to-r from-amber-700 to-rose-900 text-white shadow-xs'
+                      ? 'bg-[#1c1917] text-[#faf8f4] dark:bg-champagne-400 dark:text-[#111110] shadow-xs'
                       : 'border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
@@ -379,7 +379,7 @@ export function InventoryListMakerPage() {
           <div className="grid grid-cols-1 gap-4 md:grid-cols-12 items-end">
             <div className="md:col-span-5 space-y-2">
               <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300">
-                <Users className="h-3.5 w-3.5 text-amber-700 dark:text-amber-400" />
+                <Users className="h-3.5 w-3.5 text-champagne-600 dark:text-champagne-400" />
                 Number of People (Guests)
               </label>
               <div className="flex flex-wrap items-center gap-2">
@@ -394,7 +394,7 @@ export function InventoryListMakerPage() {
                   onBlur={() => {
                     if (peopleCount < 1) setPeopleCount(1);
                   }}
-                  className="w-28 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2 font-mono-num text-base font-bold text-[var(--text-primary)] focus:border-amber-600 focus:outline-none focus:ring-2 focus:ring-amber-500/20"
+                  className="w-28 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2 font-mono-num text-base font-bold text-[var(--text-primary)] focus:border-champagne-500 focus:outline-none focus:ring-2 focus:ring-champagne-400/20"
                 />
                 <div className="flex flex-wrap gap-1.5">
                   {PEOPLE_PRESETS.map((preset) => (
@@ -404,7 +404,7 @@ export function InventoryListMakerPage() {
                       onClick={() => setPeopleCount(preset)}
                       className={`rounded-lg px-2.5 py-1.5 font-mono-num text-xs font-semibold transition-colors cursor-pointer ${
                         safePeople === preset
-                          ? 'bg-amber-700 text-white'
+                          ? 'bg-[#1c1917] text-[#faf8f4] dark:bg-champagne-400 dark:text-[#111110]'
                           : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                       }`}
                     >
@@ -442,7 +442,7 @@ export function InventoryListMakerPage() {
                     onClick={() => setBrowseView('menus')}
                     className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold transition-colors cursor-pointer ${
                       browseView === 'menus'
-                        ? 'bg-gradient-to-r from-amber-700 to-rose-900 text-white shadow-xs'
+                        ? 'bg-[#1c1917] text-[#faf8f4] dark:bg-champagne-400 dark:text-[#111110] shadow-xs'
                         : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                   >
@@ -454,7 +454,7 @@ export function InventoryListMakerPage() {
                     onClick={() => setBrowseView('dishes')}
                     className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold transition-colors cursor-pointer ${
                       browseView === 'dishes'
-                        ? 'bg-gradient-to-r from-amber-700 to-rose-900 text-white shadow-xs'
+                        ? 'bg-[#1c1917] text-[#faf8f4] dark:bg-champagne-400 dark:text-[#111110] shadow-xs'
                         : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                   >
@@ -806,7 +806,7 @@ export function InventoryListMakerPage() {
                                       })
                                     }
                                     title="Reset to calculated quantity"
-                                    className="no-print text-amber-700 hover:text-amber-800 cursor-pointer"
+                                    className="no-print text-champagne-600 hover:text-champagne-700 dark:text-champagne-400 cursor-pointer"
                                   >
                                     <RotateCcw className="h-3 w-3" />
                                   </button>

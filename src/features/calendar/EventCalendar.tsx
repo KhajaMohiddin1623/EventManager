@@ -41,7 +41,7 @@ interface EventCalendarProps {
 }
 
 const statusAccent: Record<EventRecord['booking_status'], string> = {
-  draft: 'border-l-slate-400 bg-slate-50 dark:bg-slate-800/70 text-slate-800 dark:text-slate-200',
+  draft: 'border-l-slate-400 bg-slate-50 dark:bg-stone-800/70 text-stone-800 dark:text-slate-200',
   confirmed:
     'border-l-emerald-600 bg-emerald-50/80 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-200',
   completed: 'border-l-sky-600 bg-sky-50/80 dark:bg-sky-950/40 text-sky-900 dark:text-sky-200',
@@ -131,11 +131,11 @@ export function EventCalendar({
           <Button variant="outline" size="sm" onClick={() => setCursorDate(new Date())}>
             Today
           </Button>
-          <div className="flex items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
+          <div className="flex items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-stone-900">
             <button
               type="button"
               onClick={handlePrev}
-              className="p-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-l-lg cursor-pointer"
+              className="p-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-stone-800 rounded-l-lg cursor-pointer"
               aria-label="Previous period"
             >
               <ChevronLeft className="h-4 w-4" />
@@ -143,18 +143,18 @@ export function EventCalendar({
             <button
               type="button"
               onClick={handleNext}
-              className="p-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-r-lg cursor-pointer"
+              className="p-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-stone-800 rounded-r-lg cursor-pointer"
               aria-label="Next period"
             >
               <ChevronRight className="h-4 w-4" />
             </button>
           </div>
-          <h3 className="font-display text-sm sm:text-base font-bold text-slate-900 dark:text-white ml-1">
+          <h3 className="font-display text-sm sm:text-base font-bold text-stone-900 dark:text-white ml-1">
             {headerLabel}
           </h3>
         </div>
 
-        <div className="flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100/70 dark:bg-slate-800/70 p-1 text-xs">
+        <div className="flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100/70 dark:bg-stone-800/70 p-1 text-xs">
           {(['month', 'week', 'day', 'list'] as const).map((mode) => (
             <button
               key={mode}
@@ -162,8 +162,8 @@ export function EventCalendar({
               onClick={() => setView(mode)}
               className={`rounded-md px-2.5 py-1 font-medium capitalize transition-colors cursor-pointer ${
                 view === mode
-                  ? 'bg-white dark:bg-slate-900 text-amber-700 dark:text-amber-400 shadow-xs'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                  ? 'bg-white dark:bg-stone-900 text-amber-700 dark:text-amber-400 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-stone-900 dark:hover:text-white'
               }`}
             >
               {mode === 'list' ? 'Upcoming' : mode}
@@ -174,15 +174,15 @@ export function EventCalendar({
 
       {/* Month View */}
       {view === 'month' && (
-        <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
-          <div className="grid grid-cols-7 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 text-center text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+        <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-stone-800 bg-white dark:bg-stone-900">
+          <div className="grid grid-cols-7 border-b border-slate-200 dark:border-stone-800 bg-slate-50 dark:bg-stone-900/60 text-center text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
             {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => (
               <div key={d} className="py-2">
                 {d}
               </div>
             ))}
           </div>
-          <div className="grid grid-cols-7 divide-x divide-y divide-slate-100 dark:divide-slate-800">
+          <div className="grid grid-cols-7 divide-x divide-y divide-slate-100 dark:divide-stone-800">
             {monthDays.map((day) => {
               const dateKey = format(day, 'yyyy-MM-dd');
               const dayEvents = eventsByDate.get(dateKey) ?? [];
@@ -196,8 +196,8 @@ export function EventCalendar({
                     compact ? 'min-h-[84px]' : 'min-h-[112px]'
                   } ${
                     inMonth
-                      ? 'bg-white dark:bg-slate-900'
-                      : 'bg-slate-50/60 dark:bg-slate-950/50 text-slate-400'
+                      ? 'bg-white dark:bg-stone-900'
+                      : 'bg-slate-50/60 dark:bg-stone-950/50 text-slate-400'
                   }`}
                 >
                   <div className="flex items-center justify-between mb-1">
@@ -210,7 +210,7 @@ export function EventCalendar({
                       className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold cursor-pointer ${
                         isToday
                           ? 'bg-amber-700 text-white'
-                          : 'hover:bg-slate-100 dark:hover:bg-slate-800'
+                          : 'hover:bg-slate-100 dark:hover:bg-stone-800'
                       }`}
                     >
                       {format(day, 'd')}
@@ -278,10 +278,10 @@ export function EventCalendar({
                 className={`flex flex-col rounded-xl border p-3 ${
                   isToday
                     ? 'border-amber-500 bg-amber-50/30 dark:bg-amber-950/20'
-                    : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'
+                    : 'border-slate-200 dark:border-stone-800 bg-white dark:bg-stone-900'
                 }`}
               >
-                <div className="mb-3 flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2">
+                <div className="mb-3 flex items-center justify-between border-b border-slate-100 dark:border-stone-800 pb-2">
                   <div>
                     <p className="text-[11px] font-semibold uppercase text-slate-400">
                       {format(day, 'EEE')}
@@ -292,7 +292,7 @@ export function EventCalendar({
                     <button
                       type="button"
                       onClick={() => onQuickBookDate(dateKey)}
-                      className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-amber-700 cursor-pointer"
+                      className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-stone-800 hover:text-amber-700 cursor-pointer"
                       title="Quick Book"
                     >
                       <Plus className="h-4 w-4" />
@@ -330,7 +330,7 @@ export function EventCalendar({
 
       {/* Day View */}
       {view === 'day' && (
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
+        <div className="rounded-xl border border-slate-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4 space-y-3">
           <div className="flex items-center justify-between">
             <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">
               {format(cursorDate, 'EEEE, dd MMMM yyyy')}
@@ -355,19 +355,19 @@ export function EventCalendar({
               );
             }
             return (
-              <div className="divide-y divide-slate-100 dark:divide-slate-800">
+              <div className="divide-y divide-slate-100 dark:divide-stone-800">
                 {dayEvents.map((ev) => (
                   <div
                     key={ev.id}
                     onClick={() => navigate(`/events/${ev.id}`)}
-                    className="flex flex-wrap items-center justify-between gap-4 py-3.5 px-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/60 cursor-pointer"
+                    className="flex flex-wrap items-center justify-between gap-4 py-3.5 px-2 rounded-lg hover:bg-slate-50 dark:hover:bg-stone-800/60 cursor-pointer"
                   >
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-mono-num text-xs font-semibold text-amber-700 dark:text-amber-400">
                           {ev.booking_ref}
                         </span>
-                        <span className="font-semibold text-slate-900 dark:text-white">
+                        <span className="font-semibold text-stone-900 dark:text-white">
                           {ev.customer?.full_name || ev.title}
                         </span>
                         <BookingStatusBadge status={ev.booking_status} />
@@ -404,7 +404,7 @@ export function EventCalendar({
 
       {/* Upcoming List View */}
       {view === 'list' && (
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 divide-y divide-slate-100 dark:divide-slate-800">
+        <div className="rounded-xl border border-slate-200 dark:border-stone-800 bg-white dark:bg-stone-900 divide-y divide-slate-100 dark:divide-stone-800">
           {upcomingEvents.length === 0 ? (
             <div className="py-10 text-center text-sm text-slate-500 dark:text-slate-400">
               No upcoming events found matching your filters.
@@ -414,10 +414,10 @@ export function EventCalendar({
               <div
                 key={ev.id}
                 onClick={() => navigate(`/events/${ev.id}`)}
-                className="flex flex-wrap items-center justify-between gap-4 p-4 hover:bg-slate-50 dark:hover:bg-slate-800/50 cursor-pointer"
+                className="flex flex-wrap items-center justify-between gap-4 p-4 hover:bg-slate-50 dark:hover:bg-stone-800/50 cursor-pointer"
               >
                 <div className="flex items-center gap-4">
-                  <div className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60">
+                  <div className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-xl bg-champagne-50 dark:bg-champagne-950/60 text-champagne-700 dark:text-champagne-300 border border-champagne-200 dark:border-champagne-800/60">
                     <span className="text-[10px] font-bold uppercase">
                       {format(parseISO(ev.event_date), 'MMM')}
                     </span>
@@ -428,7 +428,7 @@ export function EventCalendar({
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-mono-num text-xs text-slate-400">{ev.booking_ref}</span>
-                      <span className="font-semibold text-slate-900 dark:text-white">
+                      <span className="font-semibold text-stone-900 dark:text-white">
                         {ev.customer?.full_name || ev.title}
                       </span>
                       <BookingStatusBadge status={ev.booking_status} />

@@ -191,7 +191,7 @@ export function PaymentsPage({
                       </p>
                       <p className="text-[var(--text-muted)]">
                         {ev.customer?.full_name} · Due{' '}
-                        <strong className="font-mono-num text-amber-800 dark:text-amber-300">
+                        <strong className="font-mono-num text-champagne-700 dark:text-champagne-300">
                           {formatCurrency(bal, symbol, code)}
                         </strong>
                       </p>
@@ -220,7 +220,7 @@ export function PaymentsPage({
             <p className="p-8 text-center text-xs text-slate-500">No payment receipts recorded yet.</p>
           ) : (
             <table className="w-full text-left text-sm">
-              <thead className="border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 text-xs uppercase text-slate-500">
+              <thead className="border-b border-slate-100 dark:border-stone-800 bg-slate-50/70 dark:bg-stone-950/40 text-xs uppercase text-slate-500">
                 <tr>
                   <th className="px-5 py-3">Date</th>
                   <th className="px-5 py-3">Booking &amp; Customer</th>
@@ -229,7 +229,7 @@ export function PaymentsPage({
                   {canDelete && <th className="px-5 py-3 text-right">Actions</th>}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tbody className="divide-y divide-slate-100 dark:divide-stone-800">
                 {payments.map((p) => (
                   <tr key={p.id}>
                     <td className="px-5 py-3 text-xs">{formatDate(p.payment_date)}</td>

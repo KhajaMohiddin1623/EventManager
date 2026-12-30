@@ -9,7 +9,7 @@ export function Card({
 }) {
   return (
     <div
-      className={`rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-sm transition-shadow ${className}`}
+      className={`rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors ${className}`}
     >
       {children}
     </div>
@@ -26,9 +26,9 @@ export function CardHeader({
   action?: ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-4 py-3.5 sm:px-5 sm:py-4">
+    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-4 py-3.5 sm:px-5">
       <div className="min-w-0 flex-1">
-        <h3 className="font-display text-sm sm:text-base font-bold tracking-tight text-[var(--text-primary)]">
+        <h3 className="font-display text-sm font-semibold tracking-tight text-[var(--text-primary)]">
           {title}
         </h3>
         {subtitle && (

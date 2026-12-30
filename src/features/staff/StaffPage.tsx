@@ -46,7 +46,7 @@ function StaffAvatar({ staff }: { staff: StaffMember }) {
     );
   }
   return (
-    <div className="flex h-10 w-10 items-center justify-center rounded-full bg-amber-100 dark:bg-amber-950 text-xs font-bold text-amber-800 dark:text-amber-300">
+    <div className="flex h-10 w-10 items-center justify-center rounded-full bg-champagne-100 dark:bg-champagne-950 text-xs font-bold text-champagne-700 dark:text-champagne-300">
       {staff.full_name
         .split(' ')
         .slice(0, 2)
@@ -270,7 +270,7 @@ export function StaffPage() {
             </div>
           ) : (
             <table className="w-full text-left text-sm">
-              <thead className="border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 text-xs uppercase text-slate-500">
+              <thead className="border-b border-slate-100 dark:border-stone-800 bg-slate-50/70 dark:bg-stone-950/40 text-xs uppercase text-slate-500">
                 <tr>
                   <th className="px-5 py-3">Staff Member</th>
                   <th className="px-5 py-3">Phone</th>
@@ -280,7 +280,7 @@ export function StaffPage() {
                   <th className="px-5 py-3 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tbody className="divide-y divide-slate-100 dark:divide-stone-800">
                 {filtered.map((s) => (
                   <tr key={s.id}>
                     <td className="px-5 py-3">
