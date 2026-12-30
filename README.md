@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # MOIN EVENTS — Event Management & Catering Software
 
 Production web application for **MOIN EVENTS** built with **React 19 + Vite + TypeScript + Tailwind CSS v4** and **Supabase** (PostgreSQL, Auth, Row Level Security, Storage, and server-side RPCs/triggers). Fully responsive for **mobile and desktop**.
@@ -65,3 +66,6 @@ Production web application for **MOIN EVENTS** built with **React 19 + Vite + Ty
 - `npm run preview` — Preview production build locally
 
 See [docs/backup-and-recovery.md](docs/backup-and-recovery.md) for backup and disaster recovery procedures.
+=======
+# EventManager
+>>>>>>> f7baf983f62bc09470335d42b078b70320112a87
