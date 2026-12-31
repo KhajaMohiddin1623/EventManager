@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   addDays,
@@ -48,6 +48,34 @@ const statusAccent: Record<EventRecord['booking_status'], string> = {
   cancelled: 'border-l-rose-500 bg-rose-50/70 dark:bg-rose-950/40 text-rose-800 dark:text-rose-200 line-through opacity-75',
 };
 
+const CALENDAR_CURSOR_KEY = 'moin-events-calendar-cursor';
+const CALENDAR_VIEW_KEY = 'moin-events-calendar-view';
+
+function readSavedCalendarDate(): Date {
+  try {
+    const saved = sessionStorage.getItem(CALENDAR_CURSOR_KEY);
+    if (saved) {
+      const parsed = parseISO(saved);
+      if (!Number.isNaN(parsed.getTime())) return parsed;
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return new Date();
+}
+
+function readSavedCalendarView(fallback: CalendarViewMode): CalendarViewMode {
+  try {
+    const saved = sessionStorage.getItem(CALENDAR_VIEW_KEY);
+    if (saved === 'month' || saved === 'week' || saved === 'day' || saved === 'list') {
+      return saved;
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return fallback;
+}
+
 export function EventCalendar({
   events,
   onQuickBookDate,
@@ -55,8 +83,32 @@ export function EventCalendar({
   compact = false,
 }: EventCalendarProps) {
   const navigate = useNavigate();
-  const [view, setView] = useState<CalendarViewMode>(defaultView);
-  const [cursorDate, setCursorDate] = useState<Date>(() => new Date());
+  const [view, setViewState] = useState<CalendarViewMode>(() =>
+    readSavedCalendarView(defaultView)
+  );
+  const [cursorDate, setCursorDateState] = useState<Date>(() => readSavedCalendarDate());
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+
+  const setView = (next: CalendarViewMode) => {
+    setViewState(next);
+    try {
+      sessionStorage.setItem(CALENDAR_VIEW_KEY, next);
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
+  const setCursorDate = (updater: Date | ((prev: Date) => Date)) => {
+    setCursorDateState((prev) => {
+      const next = typeof updater === 'function' ? updater(prev) : updater;
+      try {
+        sessionStorage.setItem(CALENDAR_CURSOR_KEY, format(next, 'yyyy-MM-dd'));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  };
 
   const eventsByDate = useMemo(() => {
     const map = new Map<string, EventRecord[]>();
@@ -123,8 +175,33 @@ export function EventCalendar({
     [events, todayStr]
   );
 
+  const handleTouchStart = (e: React.TouchEvent) => {
+    const t = e.touches[0];
+    if (!t) return;
+    touchStartRef.current = { x: t.clientX, y: t.clientY };
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    const start = touchStartRef.current;
+    touchStartRef.current = null;
+    if (!start) return;
+    const t = e.changedTouches[0];
+    if (!t) return;
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+    // Trigger month/week/day swipe only on clear horizontal gesture
+    if (Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.25) {
+      if (dx < 0) handleNext();
+      else handlePrev();
+    }
+  };
+
   return (
-    <div className="space-y-4">
+    <div
+      className="space-y-4 touch-pan-y"
+      onTouchStart={handleTouchStart}
+      onTouchEnd={handleTouchEnd}
+    >
       {/* Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
@@ -162,7 +239,7 @@ export function EventCalendar({
               onClick={() => setView(mode)}
               className={`rounded-md px-2.5 py-1 font-medium capitalize transition-colors cursor-pointer ${
                 view === mode
-                  ? 'bg-white dark:bg-stone-900 text-amber-700 dark:text-amber-400 shadow-xs'
+                  ? 'bg-white dark:bg-stone-900 text-champagne-700 dark:text-champagne-300 shadow-xs'
                   : 'text-slate-600 dark:text-slate-300 hover:text-stone-900 dark:hover:text-white'
               }`}
             >
@@ -209,7 +286,7 @@ export function EventCalendar({
                       }}
                       className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold cursor-pointer ${
                         isToday
-                          ? 'bg-amber-700 text-white'
+                          ? 'bg-[#1c1917] text-[#faf8f4] dark:bg-champagne-400 dark:text-[#111110]'
                           : 'hover:bg-slate-100 dark:hover:bg-stone-800'
                       }`}
                     >

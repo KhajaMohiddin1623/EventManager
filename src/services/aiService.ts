@@ -27,7 +27,7 @@ export async function fetchMenuRecommendations(params: {
 }
 
 export async function invokeAiAssistant(body: {
-  action: 'translate_recipe' | 'draft_presentation_copy';
+  action: 'translate_recipe' | 'draft_presentation_copy' | 'generate_recipe';
   targetLanguage?: string;
   recipeName?: string;
   guestCount?: number;

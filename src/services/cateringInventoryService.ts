@@ -198,6 +198,16 @@ export async function fetchRecipes(): Promise<Recipe[]> {
   return (data ?? []) as Recipe[];
 }
 
+function isMissingPerPlatePriceColumn(err: unknown): boolean {
+  const msg =
+    err instanceof Error
+      ? err.message
+      : typeof err === 'object' && err !== null && 'message' in err
+        ? String((err as { message: unknown }).message)
+        : '';
+  return msg.toLowerCase().includes('per_plate_price');
+}
+
 export async function createRecipeWithIngredients(input: {
   name: string;
   category: string;
@@ -213,19 +223,26 @@ export async function createRecipeWithIngredients(input: {
   }>;
 }): Promise<Recipe> {
   const sb = getSupabaseClient();
-  const { data: recipe, error } = await sb
+  const basePayload = {
+    name: input.name.trim(),
+    category: input.category.trim(),
+    base_servings: input.base_servings,
+    yield_factor: input.yield_factor,
+    prep_notes: input.prep_notes?.trim() || null,
+    image_url: input.image_url?.trim() || null,
+  };
+
+  let { data: recipe, error } = await sb
     .from('recipes')
-    .insert({
-      name: input.name.trim(),
-      category: input.category.trim(),
-      base_servings: input.base_servings,
-      yield_factor: input.yield_factor,
-      prep_notes: input.prep_notes?.trim() || null,
-      image_url: input.image_url?.trim() || null,
-      per_plate_price: input.per_plate_price ?? 0,
-    })
+    .insert({ ...basePayload, per_plate_price: input.per_plate_price ?? 0 })
     .select()
     .single();
+
+  if (error && isMissingPerPlatePriceColumn(error)) {
+    const fb = await sb.from('recipes').insert(basePayload).select().single();
+    recipe = fb.data;
+    error = fb.error;
+  }
   if (error) throw error;
 
   if (input.ingredients.length > 0) {
@@ -258,20 +275,32 @@ export async function updateRecipeWithIngredients(input: {
   }>;
 }): Promise<Recipe> {
   const sb = getSupabaseClient();
-  const { data: recipe, error } = await sb
+  const basePayload = {
+    name: input.name.trim(),
+    category: input.category.trim(),
+    base_servings: input.base_servings,
+    yield_factor: input.yield_factor,
+    prep_notes: input.prep_notes?.trim() || null,
+    image_url: input.image_url?.trim() || null,
+  };
+
+  let { data: recipe, error } = await sb
     .from('recipes')
-    .update({
-      name: input.name.trim(),
-      category: input.category.trim(),
-      base_servings: input.base_servings,
-      yield_factor: input.yield_factor,
-      prep_notes: input.prep_notes?.trim() || null,
-      image_url: input.image_url?.trim() || null,
-      per_plate_price: input.per_plate_price ?? 0,
-    })
+    .update({ ...basePayload, per_plate_price: input.per_plate_price ?? 0 })
     .eq('id', input.id)
     .select()
     .single();
+
+  if (error && isMissingPerPlatePriceColumn(error)) {
+    const fb = await sb
+      .from('recipes')
+      .update(basePayload)
+      .eq('id', input.id)
+      .select()
+      .single();
+    recipe = fb.data;
+    error = fb.error;
+  }
   if (error) throw error;
 
   const { error: delErr } = await sb.from('recipe_ingredients').delete().eq('recipe_id', input.id);

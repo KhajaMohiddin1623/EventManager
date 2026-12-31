@@ -9,6 +9,7 @@ import {
   FileDown,
   Languages,
   Plus,
+  Sparkles,
   Trash2,
   Upload,
   UtensilsCrossed,
@@ -46,6 +47,12 @@ import {
   resolveMenuImage,
   resolveRecipePlatePrice,
 } from '../../lib/visualAssets';
+import { getProperIngredientName } from '../../lib/ingredientNames';
+import {
+  generateRecipeDraft,
+  matchGeneratedIngredientsToInventory,
+} from '../../lib/recipeGenerator';
+import { IngredientSearchPicker } from './IngredientSearchPicker';
 import { downloadIngredientsPdf } from '../../lib/pdfGenerator';
 import { Card, CardContent } from '../../components/ui/Card';
 import { Input, Select, Textarea } from '../../components/ui/Input';
@@ -95,6 +102,9 @@ export function CateringPage() {
   const [recipeIngs, setRecipeIngs] = useState<
     Array<{ inventory_item_id: string; quantity_per_base: number; unit: InventoryUnit }>
   >([]);
+  const [generatingAi, setGeneratingAi] = useState(false);
+  const [savingRecipe, setSavingRecipe] = useState(false);
+  const [aiUnmatched, setAiUnmatched] = useState<string[]>([]);
 
   // JSON Import Modal
   const [importModalOpen, setImportModalOpen] = useState(false);
@@ -140,6 +150,7 @@ export function CateringPage() {
       recipe ? resolveRecipePlatePrice(recipe, catalogItems) : 150
     );
     setPrepNotes(recipe?.prep_notes ?? '');
+    setAiUnmatched([]);
     if (recipe) {
       setRecipeIngs(
         (recipe.ingredients ?? []).map((i) => ({
@@ -164,31 +175,86 @@ export function CateringPage() {
     setRecipeModalOpen(true);
   };
 
+  const handleGenerateRecipeWithAi = async () => {
+    if (!recipeName.trim()) {
+      pushToast({
+        kind: 'info',
+        title: 'Enter a dish name first',
+        description: 'Type e.g. "Kaddu Ki Kheer" or "Chicken 65", then click Generate with AI.',
+      });
+      return;
+    }
+    setGeneratingAi(true);
+    setAiUnmatched([]);
+    try {
+      const draft = await generateRecipeDraft({
+        dishName: recipeName.trim(),
+        baseServings: Math.max(1, baseServings || 10),
+        category: recipeCategory,
+        availableInventory: inventoryItems,
+      });
+      const { matched, unmatchedNames } = matchGeneratedIngredientsToInventory(
+        draft.ingredients,
+        inventoryItems
+      );
+      if (matched.length > 0) setRecipeIngs(matched);
+      setRecipeCategory(draft.category);
+      if (draft.prepNotes) setPrepNotes(draft.prepNotes);
+      if (recipePlatePrice === 0 || !editingRecipe) {
+        setRecipePlatePrice(draft.suggestedPrice);
+      }
+      setAiUnmatched(unmatchedNames);
+      pushToast({
+        kind: 'success',
+        title:
+          draft.source === 'ai'
+            ? `AI generated ${matched.length} ingredient(s)`
+            : `Smart preset generated ${matched.length} ingredient(s)`,
+        description:
+          unmatchedNames.length > 0
+            ? `${unmatchedNames.length} extra item(s) not in inventory yet — listed below.`
+            : 'Review and edit quantities or units before saving.',
+      });
+    } catch (err) {
+      pushToast({
+        kind: 'error',
+        title: 'Could not generate recipe',
+        description: getErrorMessage(err),
+      });
+    } finally {
+      setGeneratingAi(false);
+    }
+  };
+
   const handleSaveRecipe = async (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanIngs = recipeIngs.filter(
+      (i) => i.inventory_item_id && Number(i.quantity_per_base) > 0
+    );
+    setSavingRecipe(true);
     try {
       if (editingRecipe) {
         await updateRecipeWithIngredients({
           id: editingRecipe.id,
           name: recipeName,
           category: recipeCategory,
-          base_servings: baseServings,
-          yield_factor: yieldFactor,
+          base_servings: Math.max(1, baseServings || 10),
+          yield_factor: yieldFactor > 0 ? yieldFactor : 1,
           prep_notes: prepNotes,
           image_url: recipeImageUrl,
-          per_plate_price: recipePlatePrice,
-          ingredients: recipeIngs,
+          per_plate_price: Math.max(0, recipePlatePrice || 0),
+          ingredients: cleanIngs,
         });
       } else {
         await createRecipeWithIngredients({
           name: recipeName,
           category: recipeCategory,
-          base_servings: baseServings,
-          yield_factor: yieldFactor,
+          base_servings: Math.max(1, baseServings || 10),
+          yield_factor: yieldFactor > 0 ? yieldFactor : 1,
           prep_notes: prepNotes,
           image_url: recipeImageUrl,
-          per_plate_price: recipePlatePrice,
-          ingredients: recipeIngs,
+          per_plate_price: Math.max(0, recipePlatePrice || 0),
+          ingredients: cleanIngs,
         });
       }
       await queryClient.invalidateQueries({ queryKey: ['recipes'] });
@@ -196,6 +262,7 @@ export function CateringPage() {
       setEditingRecipe(null);
       setRecipeName('');
       setRecipeIngs([]);
+      setAiUnmatched([]);
       pushToast({ kind: 'success', title: editingRecipe ? 'Recipe updated' : 'Recipe saved' });
     } catch (err) {
       pushToast({
@@ -203,6 +270,8 @@ export function CateringPage() {
         title: 'Failed to save recipe',
         description: getErrorMessage(err),
       });
+    } finally {
+      setSavingRecipe(false);
     }
   };
 
@@ -237,12 +306,22 @@ export function CateringPage() {
     }
   };
 
+  const computeMenuUnitPrice = (menu: Menu): number => {
+    if (Number(menu.per_person_selling_price) > 0) return Number(menu.per_person_selling_price);
+    const dishesSum = (menu.dishes ?? []).reduce((sum, d) => {
+      const rec = d.recipe ?? recipes.find((r) => r.id === d.recipe_id);
+      if (!rec) return sum;
+      return sum + resolveRecipePlatePrice(rec, catalogItems) * Number(d.portion_multiplier || 1);
+    }, 0);
+    return Math.round(dishesSum * 100) / 100;
+  };
+
   const openMenuModal = (menu?: Menu) => {
     setEditingMenu(menu ?? null);
     setMenuName(menu?.name ?? '');
     setMenuDesc(menu?.description ?? '');
     setMenuImageUrl(menu?.image_url ?? '');
-    setPerPersonPrice(menu?.per_person_selling_price ?? 0);
+    setPerPersonPrice(menu ? computeMenuUnitPrice(menu) : 0);
     setFixedMenuPrice(menu?.fixed_menu_price ?? 0);
     setSelectedRecipeIds((menu?.dishes ?? []).map((d) => d.recipe_id));
     setMenuModalOpen(true);
@@ -517,7 +596,9 @@ export function CateringPage() {
             </Card>
           ) : (
             menus.map((menu) => {
-              const estRev = menu.per_person_selling_price * previewGuests + menu.fixed_menu_price;
+              const displayUnitPrice = computeMenuUnitPrice(menu);
+              const isEstimated = Number(menu.per_person_selling_price) <= 0 && displayUnitPrice > 0;
+              const estRev = displayUnitPrice * previewGuests + Number(menu.fixed_menu_price ?? 0);
               return (
                 <Card key={menu.id} className="overflow-hidden">
                   <div className="relative h-36 w-full overflow-hidden bg-stone-900">
@@ -568,7 +649,12 @@ export function CateringPage() {
                       <div className="flex justify-between">
                         <span>Per-Person Selling Price</span>
                         <span className="font-mono-num font-semibold">
-                          {formatCurrency(menu.per_person_selling_price, symbol, code)}
+                          {formatCurrency(displayUnitPrice, symbol, code)}
+                          {isEstimated && (
+                            <span className="ml-1 text-[10px] font-normal text-champagne-700 dark:text-champagne-300">
+                              (est.)
+                            </span>
+                          )}
                         </span>
                       </div>
                       <div className="flex justify-between">
@@ -720,7 +806,11 @@ export function CateringPage() {
                           key={ing.id}
                           className="flex flex-wrap items-center justify-between gap-1 border-b border-[var(--border-subtle)]/60 pb-1.5"
                         >
-                          <span className="font-medium">{ing.inventory_item?.name}</span>
+                          <span className="font-medium">
+                            {ing.inventory_item?.name
+                              ? getProperIngredientName(ing.inventory_item.name)
+                              : 'Ingredient'}
+                          </span>
                           <span className="font-mono-num text-[var(--text-secondary)]">
                             Base: {baseNorm.quantity} {formatDisplayUnit(baseNorm.unit)} &rarr;{' '}
                             <strong>
@@ -797,70 +887,84 @@ export function CateringPage() {
             />
           </div>
 
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold">Ingredients per {baseServings} servings</span>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  if (!inventoryItems[0]) return;
-                  setRecipeIngs((prev) => [
-                    ...prev,
-                    {
-                      inventory_item_id: inventoryItems[0].id,
-                      quantity_per_base: 1,
-                      unit: inventoryItems[0].default_unit,
-                    },
-                  ]);
-                }}
-              >
-                + Ingredient
-              </Button>
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-semibold">
+                Ingredients per {baseServings} servings
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  loading={generatingAi}
+                  icon={<Sparkles className="h-3.5 w-3.5" />}
+                  onClick={() => void handleGenerateRecipeWithAi()}
+                >
+                  Generate with AI
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    if (!inventoryItems[0]) return;
+                    setRecipeIngs((prev) => [
+                      ...prev,
+                      {
+                        inventory_item_id: inventoryItems[0].id,
+                        quantity_per_base: 1,
+                        unit: inventoryItems[0].default_unit,
+                      },
+                    ]);
+                  }}
+                >
+                  + Ingredient
+                </Button>
+              </div>
             </div>
+
             {recipeIngs.map((ing, idx) => (
               <div key={idx} className="grid grid-cols-12 gap-2 items-center">
-                <select
-                  className="col-span-6 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-stone-950 px-2.5 py-2 text-xs"
-                  value={ing.inventory_item_id}
+                <div className="col-span-6 min-w-0">
+                  <IngredientSearchPicker
+                    items={inventoryItems}
+                    value={ing.inventory_item_id}
+                    onSelect={(chosen) => {
+                      setRecipeIngs((prev) =>
+                        prev.map((row, i) =>
+                          i === idx
+                            ? {
+                                ...row,
+                                inventory_item_id: chosen.id,
+                                unit: chosen.default_unit ?? row.unit,
+                              }
+                            : row
+                        )
+                      );
+                    }}
+                  />
+                </div>
+                <input
+                  type="number"
+                  step="any"
+                  min={0.001}
+                  placeholder="0"
+                  className="col-span-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-2 text-xs font-mono-num focus:border-champagne-500 focus:outline-none focus:ring-2 focus:ring-champagne-400/20"
+                  value={ing.quantity_per_base === 0 ? '' : ing.quantity_per_base}
                   onChange={(e) => {
-                    const chosen = inventoryItems.find((i) => i.id === e.target.value);
+                    const raw = e.target.value;
                     setRecipeIngs((prev) =>
                       prev.map((row, i) =>
                         i === idx
-                          ? {
-                              ...row,
-                              inventory_item_id: e.target.value,
-                              unit: chosen?.default_unit ?? row.unit,
-                            }
+                          ? { ...row, quantity_per_base: raw === '' ? 0 : Number(raw) }
                           : row
                       )
                     );
                   }}
-                >
-                  {inventoryItems.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name} ({item.default_unit})
-                    </option>
-                  ))}
-                </select>
-                <input
-                  type="number"
-                  step="0.001"
-                  min={0.001}
-                  className="col-span-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-stone-950 px-2.5 py-2 text-xs font-mono-num"
-                  value={ing.quantity_per_base}
-                  onChange={(e) =>
-                    setRecipeIngs((prev) =>
-                      prev.map((row, i) =>
-                        i === idx ? { ...row, quantity_per_base: Number(e.target.value) } : row
-                      )
-                    )
-                  }
                 />
                 <select
-                  className="col-span-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-stone-950 px-2 py-2 text-xs"
+                  className="col-span-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-2 text-xs"
                   value={ing.unit}
                   onChange={(e) =>
                     setRecipeIngs((prev) =>
@@ -881,12 +985,20 @@ export function CateringPage() {
                 <button
                   type="button"
                   onClick={() => setRecipeIngs((prev) => prev.filter((_, i) => i !== idx))}
-                  className="col-span-1 text-slate-400 hover:text-rose-600 cursor-pointer"
+                  className="col-span-1 flex justify-center text-slate-400 hover:text-rose-600 cursor-pointer"
+                  aria-label="Remove ingredient"
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>
               </div>
             ))}
+
+            {aiUnmatched.length > 0 && (
+              <div className="rounded-lg border border-champagne-200 dark:border-champagne-900/50 bg-champagne-50/70 dark:bg-champagne-950/30 p-2.5 text-[11px] text-champagne-800 dark:text-champagne-200">
+                <strong>Additional suggested items (not in inventory yet):</strong>{' '}
+                {aiUnmatched.join(', ')}
+              </div>
+            )}
           </div>
 
           <Textarea
@@ -898,7 +1010,9 @@ export function CateringPage() {
             <Button variant="ghost" onClick={() => setRecipeModalOpen(false)}>
               Cancel
             </Button>
-            <Button type="submit">Save Recipe</Button>
+            <Button type="submit" loading={savingRecipe}>
+              Save Recipe
+            </Button>
           </div>
         </form>
       </Modal>

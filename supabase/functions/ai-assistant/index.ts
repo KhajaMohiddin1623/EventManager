@@ -6,7 +6,7 @@ const corsHeaders = {
 };
 
 interface AiRequestBody {
-  action: 'translate_recipe' | 'draft_presentation_copy';
+  action: 'translate_recipe' | 'draft_presentation_copy' | 'generate_recipe';
   targetLanguage?: string;
   recipeName?: string;
   guestCount?: number;
@@ -134,6 +134,32 @@ Selected Menus: ${ctx.menus.join(', ') || 'Custom Catering'}
 Provide:
 1. A short, polished **Customer Cover Note** (2–3 sentences) suitable for the printed quotation.
 2. A concise, ready-to-send **WhatsApp Summary** for the customer.`;
+
+      const text = await callGemini(prompt, geminiKey);
+      return new Response(JSON.stringify({ text }), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
+    if (body.action === 'generate_recipe') {
+      const dish = body.recipeName || 'Banquet Dish';
+      const servings = body.guestCount || 10;
+      const availableList = (body.ingredients ?? [])
+        .map((i) => `${i.name} (${i.unit})`)
+        .join(', ');
+
+      const prompt = `You are a master Hyderabadi & Indian banquet catering chef.
+Generate a realistic, accurate scalable ingredient list for "${dish}" for exactly ${servings} servings.
+Prefer matching these clean English inventory names whenever applicable: ${availableList || 'standard Indian kitchen ingredients'}.
+Return ONLY valid JSON (no markdown fences) in this exact shape:
+{
+  "category": "Main Course" | "Starter" | "Dessert" | "Breads",
+  "suggested_price": 150,
+  "prep_notes": "Brief 1-2 sentence cooking summary.",
+  "ingredients": [
+    { "name": "Proper English Name", "quantity": 1, "unit": "kg" | "g" | "l" | "ml" | "pcs" | "pkt" | "tin" }
+  ]
+}`;
 
       const text = await callGemini(prompt, geminiKey);
       return new Response(JSON.stringify({ text }), {
