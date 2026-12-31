@@ -283,7 +283,7 @@ Keep it concise (4–6 lines max), courteous, no guilt-tripping, ready to send d
     if (body.action === 'ask_copilot') {
       const ctx = body.copilotContext;
       const q = body.copilotQuestion || '';
-      const prompt = `You are MOIN AI Copilot, an expert event management, Hyderabadi catering, menu pricing, kitchen scaling, and WhatsApp communication assistant built directly into "${ctx?.businessName || 'MOIN EVENTS'}".
+      const prompt = `You are Intezaam, an expert event management, Hyderabadi catering, menu pricing, kitchen scaling, and WhatsApp communication assistant built directly into "${ctx?.businessName || 'MOIN EVENTS'}".
 User Role: ${ctx?.userRole || 'owner'}
 Live Workspace Snapshot:
 - Upcoming Events: ${ctx?.upcomingEventsCount ?? 0}
