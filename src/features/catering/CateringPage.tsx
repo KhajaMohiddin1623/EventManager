@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   CalendarPlus,
+  Check,
   ChefHat,
   Copy,
   Edit2,
@@ -51,6 +52,8 @@ import { getProperIngredientName } from '../../lib/ingredientNames';
 import {
   generateRecipeDraft,
   matchGeneratedIngredientsToInventory,
+  recommendInventoryIngredientsForDish,
+  type InventoryIngredientRecommendation,
 } from '../../lib/recipeGenerator';
 import { IngredientSearchPicker } from './IngredientSearchPicker';
 import { downloadIngredientsPdf } from '../../lib/pdfGenerator';
@@ -160,19 +163,78 @@ export function CateringPage() {
         }))
       );
     } else {
-      setRecipeIngs(
-        inventoryItems[0]
-          ? [
-              {
-                inventory_item_id: inventoryItems[0].id,
-                quantity_per_base: 1,
-                unit: inventoryItems[0].default_unit,
-              },
-            ]
-          : []
-      );
+      setRecipeIngs([]);
     }
     setRecipeModalOpen(true);
+  };
+
+  const dishRecommendation = useMemo(
+    () =>
+      recommendInventoryIngredientsForDish({
+        dishName: recipeName,
+        baseServings: Math.max(1, baseServings || 10),
+        inventoryItems,
+        existingRecipes: editingRecipe
+          ? recipes.filter((r) => r.id !== editingRecipe.id)
+          : recipes,
+        alreadyAddedIds: recipeIngs.map((i) => i.inventory_item_id),
+      }),
+    [recipeName, baseServings, inventoryItems, recipes, editingRecipe, recipeIngs]
+  );
+
+  const handleAddRecommendedIngredient = (rec: InventoryIngredientRecommendation) => {
+    setRecipeIngs((prev) => {
+      if (prev.some((row) => row.inventory_item_id === rec.item.id)) {
+        return prev.filter((row) => row.inventory_item_id !== rec.item.id);
+      }
+      return [
+        ...prev,
+        {
+          inventory_item_id: rec.item.id,
+          quantity_per_base: rec.quantity,
+          unit: rec.unit,
+        },
+      ];
+    });
+    if (!editingRecipe && recipeIngs.length === 0) {
+      if (dishRecommendation.category) setRecipeCategory(dishRecommendation.category);
+      if (dishRecommendation.prepNotes && !prepNotes.trim()) {
+        setPrepNotes(dishRecommendation.prepNotes);
+      }
+      if (dishRecommendation.suggestedPrice && recipePlatePrice === 150) {
+        setRecipePlatePrice(dishRecommendation.suggestedPrice);
+      }
+    }
+  };
+
+  const handleAddAllRecommended = () => {
+    const missing = dishRecommendation.recommendations.filter((r) => !r.alreadyAdded);
+    if (missing.length === 0) return;
+    setRecipeIngs((prev) => {
+      const existing = new Set(prev.map((row) => row.inventory_item_id));
+      const additions = missing
+        .filter((r) => !existing.has(r.item.id))
+        .map((r) => ({
+          inventory_item_id: r.item.id,
+          quantity_per_base: r.quantity,
+          unit: r.unit,
+        }));
+      return [...prev, ...additions];
+    });
+    if (!editingRecipe) {
+      if (dishRecommendation.category) setRecipeCategory(dishRecommendation.category);
+      if (dishRecommendation.prepNotes && !prepNotes.trim()) {
+        setPrepNotes(dishRecommendation.prepNotes);
+      }
+      if (dishRecommendation.suggestedPrice && recipePlatePrice === 150) {
+        setRecipePlatePrice(dishRecommendation.suggestedPrice);
+      }
+    }
+    pushToast({
+      kind: 'success',
+      title: `Added ${missing.length} recommended ingredient(s)`,
+      description: 'All matched directly from your existing inventory. Edit quantities as needed.',
+    });
   };
 
   const handleGenerateRecipeWithAi = async () => {
@@ -180,7 +242,7 @@ export function CateringPage() {
       pushToast({
         kind: 'info',
         title: 'Enter a dish name first',
-        description: 'Type e.g. "Kaddu Ki Kheer" or "Chicken 65", then click Generate with AI.',
+        description: 'Type e.g. "Kaddu Ki Kheer" or "Mutton Curry", then click Generate with AI.',
       });
       return;
     }
@@ -192,6 +254,9 @@ export function CateringPage() {
         baseServings: Math.max(1, baseServings || 10),
         category: recipeCategory,
         availableInventory: inventoryItems,
+        existingRecipes: editingRecipe
+          ? recipes.filter((r) => r.id !== editingRecipe.id)
+          : recipes,
       });
       const { matched, unmatchedNames } = matchGeneratedIngredientsToInventory(
         draft.ingredients,
@@ -208,8 +273,8 @@ export function CateringPage() {
         kind: 'success',
         title:
           draft.source === 'ai'
-            ? `AI generated ${matched.length} ingredient(s)`
-            : `Smart preset generated ${matched.length} ingredient(s)`,
+            ? `AI matched ${matched.length} ingredient(s) from your stock`
+            : `Smart match found ${matched.length} ingredient(s) in your stock`,
         description:
           unmatchedNames.length > 0
             ? `${unmatchedNames.length} extra item(s) not in inventory yet — listed below.`
@@ -887,6 +952,77 @@ export function CateringPage() {
             />
           </div>
 
+          {/* Live Inventory-Backed AI Ingredient Recommendations */}
+          {recipeName.trim().length >= 2 && dishRecommendation.recommendations.length > 0 && (
+            <div className="rounded-xl border border-champagne-300/70 dark:border-champagne-800/70 bg-champagne-50/70 dark:bg-champagne-950/30 p-3 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="flex items-center gap-1.5 text-xs font-semibold text-champagne-900 dark:text-champagne-200">
+                    <Sparkles className="h-3.5 w-3.5 shrink-0 text-champagne-600 dark:text-champagne-400" />
+                    Recommended from your inventory ({dishRecommendation.recommendations.length})
+                  </p>
+                  {dishRecommendation.profileLabel && (
+                    <p className="text-[10px] text-champagne-700/90 dark:text-champagne-300/80">
+                      Matched: {dishRecommendation.profileLabel} · Scaled for {Math.max(1, baseServings || 10)} servings
+                    </p>
+                  )}
+                </div>
+                {dishRecommendation.recommendations.some((r) => !r.alreadyAdded) && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={handleAddAllRecommended}
+                  >
+                    + Add All ({dishRecommendation.recommendations.filter((r) => !r.alreadyAdded).length})
+                  </Button>
+                )}
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {dishRecommendation.recommendations.map((rec) => (
+                  <button
+                    key={rec.item.id}
+                    type="button"
+                    onClick={() => handleAddRecommendedIngredient(rec)}
+                    title={
+                      rec.detail
+                        ? `${rec.reason}: ${rec.detail}`
+                        : rec.reason
+                    }
+                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-all cursor-pointer ${
+                      rec.alreadyAdded
+                        ? 'border-emerald-500/60 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200'
+                        : 'border-champagne-300 bg-white text-[var(--text-primary)] hover:border-champagne-600 hover:bg-champagne-100/80 dark:border-champagne-800 dark:bg-[#191612] dark:hover:bg-champagne-900/40'
+                    }`}
+                  >
+                    {rec.alreadyAdded ? (
+                      <Check className="h-3 w-3 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                    ) : (
+                      <Plus className="h-3 w-3 shrink-0 text-champagne-600 dark:text-champagne-400" />
+                    )}
+                    <span>{rec.properName}</span>
+                    <span className="font-mono-num text-[10px] text-[var(--text-muted)]">
+                      {rec.quantity} {rec.unit}
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <p className="text-[10px] text-[var(--text-muted)]">
+                Only showing items present in your inventory list. Tap any chip to add/remove, or click <strong>Generate with AI</strong> for a full Gemini chef draft.
+              </p>
+            </div>
+          )}
+
+          {recipeName.trim().length >= 3 && dishRecommendation.recommendations.length === 0 && (
+            <div className="rounded-xl border border-dashed border-champagne-300/70 dark:border-champagne-800/70 bg-champagne-50/40 dark:bg-champagne-950/20 px-3 py-2 text-[11px] text-[var(--text-secondary)] flex flex-wrap items-center justify-between gap-2">
+              <span>
+                No instant template matched &ldquo;{recipeName.trim()}&rdquo; — click{' '}
+                <strong>Generate with AI</strong> to match ingredients from your inventory with Gemini.
+              </span>
+            </div>
+          )}
+
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-semibold">
@@ -923,6 +1059,12 @@ export function CateringPage() {
                 </Button>
               </div>
             </div>
+
+            {recipeIngs.length === 0 && (
+              <p className="rounded-lg border border-dashed border-[var(--border-subtle)] px-3 py-4 text-center text-xs text-[var(--text-muted)]">
+                Type a dish name above for instant recommendations from your inventory, tap <strong>Generate with AI</strong>, or click <strong>+ Ingredient</strong>.
+              </p>
+            )}
 
             {recipeIngs.map((ing, idx) => (
               <div key={idx} className="grid grid-cols-12 gap-2 items-center">

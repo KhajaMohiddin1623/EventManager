@@ -149,15 +149,18 @@ Provide:
         .join(', ');
 
       const prompt = `You are a master Hyderabadi & Indian banquet catering chef.
-Generate a realistic, accurate scalable ingredient list for "${dish}" for exactly ${servings} servings.
-Prefer matching these clean English inventory names whenever applicable: ${availableList || 'standard Indian kitchen ingredients'}.
+Recommend a realistic, accurate scalable ingredient list for "${dish}" for exactly ${servings} servings.
+STRICT INVENTORY RULE: Whenever a needed ingredient exists in the kitchen inventory list below, use its EXACT name verbatim (character-for-character) so our system matches it automatically. Do NOT invent synonyms for items already in this list. Only include an item outside this list if it is an essential core ingredient truly missing from inventory.
+Available kitchen inventory:
+${availableList || 'standard Indian kitchen ingredients'}
+
 Return ONLY valid JSON (no markdown fences) in this exact shape:
 {
-  "category": "Main Course" | "Starter" | "Dessert" | "Breads",
+  "category": "Main Course" | "Starter" | "Dessert" | "Breads" | "Accompaniment",
   "suggested_price": 150,
   "prep_notes": "Brief 1-2 sentence cooking summary.",
   "ingredients": [
-    { "name": "Proper English Name", "quantity": 1, "unit": "kg" | "g" | "l" | "ml" | "pcs" | "pkt" | "tin" }
+    { "name": "Exact Inventory Name", "quantity": 1, "unit": "kg" | "g" | "l" | "ml" | "pcs" | "pkt" | "box" | "tin" | "set" }
   ]
 }`;
 
