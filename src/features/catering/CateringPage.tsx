@@ -1035,24 +1035,6 @@ export function CateringPage() {
                 )}
             </div>
             <Input
-              label="Base Serving Count"
-              type="number"
-              min={1}
-              required
-              value={baseServings}
-              onChange={(e) => setBaseServings(Number(e.target.value))}
-            />
-            <Input
-              label="Yield Factor (e.g., 1.0 or 0.85)"
-              type="number"
-              step="0.01"
-              min={0.1}
-              max={2}
-              required
-              value={yieldFactor}
-              onChange={(e) => setYieldFactor(Number(e.target.value))}
-            />
-            <Input
               label={`Per-Plate Selling Price (${symbol})`}
               type="number"
               min={0}
@@ -1141,7 +1123,7 @@ export function CateringPage() {
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-semibold">
-                Ingredients per {baseServings} servings
+                Ingredients
               </span>
               <div className="flex flex-wrap items-center gap-2">
                 <Button
