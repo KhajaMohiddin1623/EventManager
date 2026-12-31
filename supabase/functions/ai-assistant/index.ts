@@ -195,8 +195,9 @@ Selected Services: ${ctx.services.map((s) => `${s.name} (${s.category})`).join('
 Selected Menus: ${ctx.menus.join(', ') || 'Custom Catering'}
 
 Provide:
-1. A short, polished **Customer Cover Note** (2–3 sentences) suitable for the printed quotation.
-2. A concise, ready-to-send **WhatsApp Summary** for the customer.`;
+1. A short, polished Customer Cover Note (2–3 sentences) suitable for the printed quotation.
+2. A concise, ready-to-send WhatsApp Summary for the customer.
+Do NOT use Markdown symbols (no ###, no **, no ---); use clean plain text and simple line breaks.`;
 
       const text = await callGemini(prompt, geminiKey);
       return new Response(JSON.stringify({ text }), {
@@ -271,7 +272,7 @@ Details:
 - Event: ${r.eventTitle} on ${r.eventDate}
 - Pending Balance: ${r.balanceDue}
 ${r.dueDate ? `- Due Date: ${r.dueDate}` : ''}
-Keep it concise (4–6 lines max), courteous, no guilt-tripping, ready to send directly on WhatsApp. Return ONLY the message text.`;
+Keep it concise (4–6 lines max), courteous, no guilt-tripping, ready to send directly on WhatsApp. Do NOT use Markdown symbols (no ###, no **, no ---). Return ONLY the plain message text.`;
 
       const text = await callGemini(prompt, geminiKey);
       return new Response(JSON.stringify({ text }), {
@@ -291,7 +292,7 @@ Live Workspace Snapshot:
 - Saved Menus: ${ctx?.menusCount ?? 0}
 - Low-Stock Inventory Alerts: ${ctx?.lowStockCount ?? 0}${(ctx?.lowStockNames ?? []).length ? ` (${ctx?.lowStockNames.slice(0, 10).join(', ')})` : ''}
 
-Respond concisely, practically, and warmly in clear bullet points when helpful. Respect the requested language (English, Telugu, Hindi, or Urdu) if the user writes in or asks for one. Never mention internal API keys or external vendors.
+Respond concisely, practically, and warmly in plain text (NO Markdown symbols like ###, **, or ---; use clean section titles and "• " bullets). Do NOT offer actions you cannot execute directly. Respect the requested language (English, Telugu, Hindi, or Urdu) if the user writes in or asks for one. Never mention internal API keys or external vendors.
 
 User Question: ${q}`;
 

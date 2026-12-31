@@ -97,5 +97,21 @@ export async function invokeAiAssistant(body: {
   }
   const payload = data as { text?: string; error?: string } | null;
   if (payload?.error) throw new Error(payload.error);
-  return payload?.text ?? '';
+  const rawText = payload?.text ?? '';
+  if (
+    body.action === 'draft_payment_reminder' ||
+    body.action === 'draft_presentation_copy' ||
+    body.action === 'translate_recipe' ||
+    body.action === 'ask_copilot'
+  ) {
+    return rawText
+      .replace(/^#{1,6}\s*/gm, '')
+      .replace(/\*\*(.*?)\*\*/g, '$1')
+      .replace(/__(.*?)__/g, '$1')
+      .replace(/^\s*[-*_]{3,}\s*$/gm, '')
+      .replace(/^\s*\*\s+/gm, '• ')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+  }
+  return rawText;
 }
