@@ -21,6 +21,7 @@ import {
 import { formatCurrency } from '../../lib/formatters';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
+import { FeastShowcase3D } from './FeastShowcase3D';
 import {
   buildDishFood3D,
   classifyDishVisual,
@@ -714,6 +715,7 @@ export function CraftMyPlate3D({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [search, setSearch] = useState('');
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('hero');
+  const [studioMode, setStudioMode] = useState<'feast' | 'plate'>('feast');
   const [replaySignal, setReplaySignal] = useState(0);
   const [isDragOver, setIsDragOver] = useState(false);
   const [plateName, setPlateName] = useState('Custom Banquet Plate');
@@ -833,8 +835,47 @@ export function CraftMyPlate3D({
         </div>
       </div>
 
-      {/* Right: 3D Plate Showcase + Cost Bar */}
+      {/* Right: 3D Feast Studio (12-Stage) / Interactive Serving Plate + Cost Bar */}
       <div className="xl:col-span-8 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 text-xs">
+            <button
+              type="button"
+              onClick={() => setStudioMode('feast')}
+              className={`rounded-lg px-3 py-1.5 font-semibold transition-all cursor-pointer ${
+                studioMode === 'feast'
+                  ? 'bg-[#1c1917] text-[#faf8f4] dark:bg-champagne-400 dark:text-[#111110]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              12-Stage Feast Studio
+            </button>
+            <button
+              type="button"
+              onClick={() => setStudioMode('plate')}
+              className={`rounded-lg px-3 py-1.5 font-semibold transition-all cursor-pointer ${
+                studioMode === 'plate'
+                  ? 'bg-[#1c1917] text-[#faf8f4] dark:bg-champagne-400 dark:text-[#111110]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              Interactive Serving Plate
+            </button>
+          </div>
+          <p className="text-[11px] text-[var(--text-muted)]">
+            {selectedItems.length > 0
+              ? `Live menu synced (${selectedItems.length} selected dishes)`
+              : 'Showing signature feast — select dishes on the left to update the 3D menu'}
+          </p>
+        </div>
+
+        {studioMode === 'feast' ? (
+          <FeastShowcase3D
+            menuItems={selectedItems.map((i) => ({ name: i.recipe.name, price: i.price }))}
+            guestCount={guestCount}
+            currencySymbol={currencySymbol}
+          />
+        ) : (
         <div className="relative">
           <Plate3DCanvas
             items={selectedItems}
@@ -884,6 +925,7 @@ export function CraftMyPlate3D({
             )}
           </div>
         </div>
+        )}
 
         {/* Clean Plate Summary & Add Button */}
         <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
