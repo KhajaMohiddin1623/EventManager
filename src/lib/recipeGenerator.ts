@@ -1013,16 +1013,57 @@ export async function generateRecipeDraft(params: {
     existingRecipes: params.existingRecipes,
   });
 
+  const extraNamed: GeneratedRecipeIngredient[] = [];
+  const checkDish = (local.suggestedSpelling || dish).toLowerCase();
+  const keyExtras: Array<{ kw: string; name: string; qtyPer10: number; unit: InventoryUnit }> = [
+    { kw: 'paneer', name: 'Paneer', qtyPer10: 1.2, unit: 'kg' },
+    { kw: 'capsicum', name: 'Capsicum', qtyPer10: 350, unit: 'g' },
+    { kw: 'mushroom', name: 'Mushroom', qtyPer10: 800, unit: 'g' },
+    { kw: 'baby corn', name: 'Baby Corn', qtyPer10: 700, unit: 'g' },
+    { kw: 'gobi', name: 'Cauliflower (Gobi)', qtyPer10: 1.2, unit: 'kg' },
+    { kw: 'cauliflower', name: 'Cauliflower (Gobi)', qtyPer10: 1.2, unit: 'kg' },
+    { kw: 'palak', name: 'Spinach (Palak)', qtyPer10: 1, unit: 'kg' },
+    { kw: 'spinach', name: 'Spinach (Palak)', qtyPer10: 1, unit: 'kg' },
+    { kw: 'prawn', name: 'Prawns', qtyPer10: 1.2, unit: 'kg' },
+    { kw: 'fish', name: 'Fish Fillet', qtyPer10: 1.4, unit: 'kg' },
+    { kw: 'cheese', name: 'Cheese', qtyPer10: 350, unit: 'g' },
+    { kw: 'saffron', name: 'Saffron (Kesar)', qtyPer10: 2, unit: 'g' },
+    { kw: 'carrot', name: 'Carrots', qtyPer10: 1, unit: 'kg' },
+    { kw: 'peas', name: 'Green Peas', qtyPer10: 500, unit: 'g' },
+    { kw: 'noodle', name: 'Hakka Noodles', qtyPer10: 800, unit: 'g' },
+    { kw: 'pasta', name: 'Pasta', qtyPer10: 800, unit: 'g' },
+  ];
+  const factor = servings / 10;
+  for (const ex of keyExtras) {
+    if (checkDish.includes(ex.kw) && !findMatchingInventoryItem({ name: ex.name }, params.availableInventory)) {
+      if (!extraNamed.some((e) => e.name === ex.name)) {
+        extraNamed.push({
+          name: ex.name,
+          quantity: roundQty(ex.qtyPer10 * factor, ex.unit),
+          unit: ex.unit,
+        });
+      }
+    }
+  }
+  if (checkDish.includes('kadai') && checkDish.includes('paneer') && !findMatchingInventoryItem({ name: 'Capsicum' }, params.availableInventory)) {
+    if (!extraNamed.some((e) => e.name === 'Capsicum')) {
+      extraNamed.push({ name: 'Capsicum', quantity: roundQty(350 * factor, 'g'), unit: 'g' });
+    }
+  }
+
   return {
     correctedName: local.suggestedSpelling ?? undefined,
     category: normalizeCourseCategory(local.category || params.category),
     suggestedPrice: local.suggestedPrice ?? 150,
     prepNotes: local.prepNotes || '',
-    ingredients: local.recommendations.map((rec) => ({
-      name: rec.properName,
-      quantity: rec.quantity,
-      unit: rec.unit,
-    })),
+    ingredients: [
+      ...extraNamed,
+      ...local.recommendations.map((rec) => ({
+        name: rec.properName,
+        quantity: rec.quantity,
+        unit: rec.unit,
+      })),
+    ],
     source: 'preset',
   };
 }

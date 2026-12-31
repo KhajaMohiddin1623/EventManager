@@ -117,6 +117,9 @@ export function CateringPage() {
   const [savingRecipe, setSavingRecipe] = useState(false);
   const [aiUnmatched, setAiUnmatched] = useState<GeneratedRecipeIngredient[]>([]);
   const [addingMissingKey, setAddingMissingKey] = useState<string | null>(null);
+  const [newExtraName, setNewExtraName] = useState('');
+  const [newExtraUnit, setNewExtraUnit] = useState<InventoryUnit>('kg');
+  const [newExtraQty, setNewExtraQty] = useState(1);
 
   // JSON Import Modal
   const [importModalOpen, setImportModalOpen] = useState(false);
@@ -1337,6 +1340,40 @@ export function CateringPage() {
                         )
                       );
                     }}
+                    onCreateNewItem={async (rawName) => {
+                      const cleanName = stripIngredientUnitSuffix(rawName);
+                      if (!cleanName) return;
+                      const category_id = pickInventoryCategoryId(cleanName);
+                      if (!category_id) {
+                        pushToast({
+                          kind: 'error',
+                          title: 'Create an inventory category first',
+                        });
+                        return;
+                      }
+                      const saved = await upsertInventoryItem({
+                        category_id,
+                        name: cleanName,
+                        default_unit: ing.unit || 'kg',
+                        min_stock_threshold: 1,
+                        unit_cost: 0,
+                        initial_stock: 0,
+                        notes: 'Added from Recipe Ingredient Picker',
+                      });
+                      await queryClient.refetchQueries({ queryKey: ['inventory_items'] });
+                      setRecipeIngs((prev) =>
+                        prev.map((row, i) =>
+                          i === idx
+                            ? { ...row, inventory_item_id: saved.id, unit: saved.default_unit }
+                            : row
+                        )
+                      );
+                      pushToast({
+                        kind: 'success',
+                        title: `Saved "${cleanName}" to your inventory`,
+                        description: 'Now available permanently for all future recipes.',
+                      });
+                    }}
                   />
                 </div>
                 <input
@@ -1386,6 +1423,73 @@ export function CateringPage() {
                 </button>
               </div>
             ))}
+
+            {/* Always-available Quick Add Extra New Item Permanently to Inventory */}
+            <div className="rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-subtle)]/45 p-2.5">
+              <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                Add New Item (Saves to Your Inventory List for Future Dishes)
+              </p>
+              <div className="grid grid-cols-12 gap-2 items-center">
+                <input
+                  type="text"
+                  placeholder="e.g., Paneer, Capsicum, Saffron..."
+                  value={newExtraName}
+                  onChange={(e) => setNewExtraName(e.target.value)}
+                  className="col-span-5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs focus:border-champagne-500 focus:outline-none"
+                />
+                <input
+                  type="number"
+                  step="any"
+                  min={0.01}
+                  placeholder="Qty"
+                  value={newExtraQty === 0 ? '' : newExtraQty}
+                  onChange={(e) =>
+                    setNewExtraQty(e.target.value === '' ? 0 : Number(e.target.value))
+                  }
+                  className="col-span-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1.5 text-xs font-mono-num focus:border-champagne-500 focus:outline-none"
+                />
+                <select
+                  value={newExtraUnit}
+                  onChange={(e) => setNewExtraUnit(e.target.value as InventoryUnit)}
+                  className="col-span-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-1.5 text-xs"
+                >
+                  {(['kg', 'g', 'l', 'ml', 'pcs', 'pkt', 'box', 'tin', 'set'] as const).map(
+                    (u) => (
+                      <option key={u} value={u}>
+                        {u}
+                      </option>
+                    )
+                  )}
+                </select>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  className="col-span-3"
+                  loading={addingMissingKey === '__custom__'}
+                  disabled={!newExtraName.trim() || addingMissingKey !== null}
+                  icon={<Plus className="h-3.5 w-3.5" />}
+                  onClick={async () => {
+                    const clean = stripIngredientUnitSuffix(newExtraName);
+                    if (!clean) return;
+                    setAddingMissingKey('__custom__');
+                    try {
+                      await handleAddMissingToInventory({
+                        name: clean,
+                        quantity: newExtraQty > 0 ? newExtraQty : 1,
+                        unit: newExtraUnit,
+                      });
+                      setNewExtraName('');
+                      setNewExtraQty(1);
+                    } finally {
+                      setAddingMissingKey(null);
+                    }
+                  }}
+                >
+                  Add
+                </Button>
+              </div>
+            </div>
 
             {aiUnmatched.length > 0 && (
               <div className="rounded-xl border border-champagne-300/80 dark:border-champagne-800/70 bg-champagne-50/75 dark:bg-champagne-950/30 p-3 space-y-2.5">
