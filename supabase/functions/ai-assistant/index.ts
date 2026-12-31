@@ -6,12 +6,41 @@ const corsHeaders = {
 };
 
 interface AiRequestBody {
-  action: 'translate_recipe' | 'draft_presentation_copy' | 'generate_recipe';
+  action:
+    | 'translate_recipe'
+    | 'draft_presentation_copy'
+    | 'generate_recipe'
+    | 'suggest_menu'
+    | 'draft_payment_reminder'
+    | 'ask_copilot';
   targetLanguage?: string;
   recipeName?: string;
+  menuName?: string;
   guestCount?: number;
   prepNotes?: string | null;
+  availableRecipes?: Array<{ id: string; name: string; category: string; price: number }>;
   ingredients?: Array<{ name: string; quantity: number; unit: string }>;
+  reminderContext?: {
+    businessName: string;
+    customerName: string;
+    bookingRef: string;
+    eventTitle: string;
+    eventDate: string;
+    balanceDue: string;
+    dueDate?: string | null;
+  };
+  copilotQuestion?: string;
+  copilotContext?: {
+    businessName: string;
+    userRole: string;
+    upcomingEventsCount: number;
+    pendingBalanceTotal: string;
+    recipesCount: number;
+    menusCount: number;
+    lowStockCount: number;
+    lowStockNames: string[];
+    sampleRecipes: string[];
+  };
   eventContext?: {
     businessName: string;
     bookingRef: string;
@@ -149,20 +178,88 @@ Provide:
         .join(', ');
 
       const prompt = `You are a master Hyderabadi & Indian banquet catering chef.
-Recommend a realistic, accurate scalable ingredient list for "${dish}" for exactly ${servings} servings.
-STRICT INVENTORY RULE: Whenever a needed ingredient exists in the kitchen inventory list below, use its EXACT name verbatim (character-for-character) so our system matches it automatically. Do NOT invent synonyms for items already in this list. Only include an item outside this list if it is an essential core ingredient truly missing from inventory.
+Analyze the user-typed dish name: "${dish}" (for exactly ${servings} servings).
+1. Fix any spelling mistakes and capitalization in "corrected_name" (e.g., "chiken bryani" -> "Chicken Dum Biryani", "duble ka metha" -> "Double Ka Meetha", "rumali rori" -> "Rumali Roti"). If already spelled well, keep it clean and title-cased.
+2. Pick the SINGLE best "category" strictly from: "Main Course", "Starter", "Rice & Biryani", "Dessert", "Breads", "Accompaniment", "Soup", "Salad & Raita", "Beverage", "Breakfast", "Live Counter".
+3. STRICT INVENTORY RULE: Whenever a needed ingredient exists in the kitchen inventory list below, use its EXACT name verbatim (character-for-character) so our system matches it automatically. Do NOT invent synonyms for items already in this list. Only include an item outside this list if it is an essential core ingredient truly missing from inventory.
 Available kitchen inventory:
 ${availableList || 'standard Indian kitchen ingredients'}
 
 Return ONLY valid JSON (no markdown fences) in this exact shape:
 {
-  "category": "Main Course" | "Starter" | "Dessert" | "Breads" | "Accompaniment",
+  "corrected_name": "Properly Spelled Dish Name",
+  "category": "Main Course",
   "suggested_price": 150,
   "prep_notes": "Brief 1-2 sentence cooking summary.",
   "ingredients": [
     { "name": "Exact Inventory Name", "quantity": 1, "unit": "kg" | "g" | "l" | "ml" | "pcs" | "pkt" | "box" | "tin" | "set" }
   ]
 }`;
+
+      const text = await callGemini(prompt, geminiKey);
+      return new Response(JSON.stringify({ text }), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
+    if (body.action === 'suggest_menu') {
+      const name = body.menuName || 'Banquet Menu';
+      const recipes = body.availableRecipes ?? [];
+      const recipeList = recipes
+        .map((r) => `- id: "${r.id}", name: "${r.name}", category: "${r.category}", price: ${r.price}`)
+        .join('\n');
+
+      const prompt = `You are a luxury Indian wedding & catering menu designer.
+Given menu title "${name}" (fix spelling if needed), select the best combination of dishes STRICTLY from the available saved recipes below and craft a premium menu package.
+Available recipes:
+${recipeList || 'None yet'}
+
+Return ONLY valid JSON (no markdown fences) in this exact shape:
+{
+  "corrected_name": "Refined Properly Spelled Menu Name",
+  "description": "Elegant 1-2 sentence luxury catering description.",
+  "suggested_per_person_price": 450,
+  "recipe_ids": ["id1", "id2"]
+}`;
+
+      const text = await callGemini(prompt, geminiKey);
+      return new Response(JSON.stringify({ text }), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
+    if (body.action === 'draft_payment_reminder' && body.reminderContext) {
+      const r = body.reminderContext;
+      const lang = body.targetLanguage || 'English';
+      const prompt = `Write a polite, respectful, warm WhatsApp payment reminder message in ${lang} from "${r.businessName}" to customer "${r.customerName}".
+Details:
+- Booking Ref: ${r.bookingRef}
+- Event: ${r.eventTitle} on ${r.eventDate}
+- Pending Balance: ${r.balanceDue}
+${r.dueDate ? `- Due Date: ${r.dueDate}` : ''}
+Keep it concise (4–6 lines max), courteous, no guilt-tripping, ready to send directly on WhatsApp. Return ONLY the message text.`;
+
+      const text = await callGemini(prompt, geminiKey);
+      return new Response(JSON.stringify({ text }), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
+    if (body.action === 'ask_copilot') {
+      const ctx = body.copilotContext;
+      const q = body.copilotQuestion || '';
+      const prompt = `You are MOIN AI Copilot, an expert event management, Hyderabadi catering, menu pricing, kitchen scaling, and WhatsApp communication assistant built directly into "${ctx?.businessName || 'MOIN EVENTS'}".
+User Role: ${ctx?.userRole || 'owner'}
+Live Workspace Snapshot:
+- Upcoming Events: ${ctx?.upcomingEventsCount ?? 0}
+- Pending Customer Balance Total: ${ctx?.pendingBalanceTotal ?? '₹0'}
+- Saved Recipes: ${ctx?.recipesCount ?? 0} (${(ctx?.sampleRecipes ?? []).slice(0, 15).join(', ')})
+- Saved Menus: ${ctx?.menusCount ?? 0}
+- Low-Stock Inventory Alerts: ${ctx?.lowStockCount ?? 0}${(ctx?.lowStockNames ?? []).length ? ` (${ctx?.lowStockNames.slice(0, 10).join(', ')})` : ''}
+
+Respond concisely, practically, and warmly in clear bullet points when helpful. Respect the requested language (English, Telugu, Hindi, or Urdu) if the user writes in or asks for one. Never mention internal API keys or external vendors.
+
+User Question: ${q}`;
 
       const text = await callGemini(prompt, geminiKey);
       return new Response(JSON.stringify({ text }), {

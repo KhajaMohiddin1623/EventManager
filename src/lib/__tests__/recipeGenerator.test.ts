@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { InventoryItem, Recipe } from '../../types/database';
 import {
   matchGeneratedIngredientsToInventory,
+  normalizeCourseCategory,
   recommendInventoryIngredientsForDish,
+  suggestDishSpelling,
 } from '../recipeGenerator';
 
 function makeInv(id: string, name: string, unit: InventoryItem['default_unit'] = 'g'): InventoryItem {
@@ -220,5 +222,19 @@ describe('recommendInventoryIngredientsForDish', () => {
     expect(matched).toHaveLength(1);
     expect(matched[0].inventory_item_id).toBe('i-mutton');
     expect(unmatchedNames).toEqual(['Saffron Strands (2 g)']);
+  });
+
+  it('suggests corrected spellings for common misspelled dish names', () => {
+    expect(suggestDishSpelling('chiken bryani')).toBe('Chicken Dum Biryani');
+    expect(suggestDishSpelling('duble ka metha')).toBe('Double Ka Meetha');
+    expect(suggestDishSpelling('rumali rori')).toBe('Rumali Roti');
+    expect(suggestDishSpelling('Chicken Dum Biryani')).toBeNull();
+  });
+
+  it('normalizes legacy and AI course labels into dropdown options', () => {
+    expect(normalizeCourseCategory('Sweet Dish')).toBe('Dessert');
+    expect(normalizeCourseCategory('Biryani & Rice')).toBe('Rice & Biryani');
+    expect(normalizeCourseCategory('Roti')).toBe('Breads');
+    expect(normalizeCourseCategory('Starter')).toBe('Starter');
   });
 });

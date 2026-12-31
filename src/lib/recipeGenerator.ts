@@ -1,6 +1,165 @@
-import type { InventoryItem, InventoryUnit, Recipe } from '../types/database';
+import type { CatalogItem, InventoryItem, InventoryUnit, Recipe } from '../types/database';
 import { getProperIngredientName, matchesIngredientSearch } from './ingredientNames';
+import { resolveRecipePlatePrice } from './visualAssets';
 import { invokeAiAssistant } from '../services/aiService';
+
+export const COURSE_CATEGORIES = [
+  'Main Course',
+  'Starter',
+  'Rice & Biryani',
+  'Dessert',
+  'Breads',
+  'Accompaniment',
+  'Soup',
+  'Salad & Raita',
+  'Beverage',
+  'Breakfast',
+  'Live Counter',
+] as const;
+
+export type CourseCategory = (typeof COURSE_CATEGORIES)[number];
+
+/** Normalizes any AI/legacy category text into the closest standard dropdown value. */
+export function normalizeCourseCategory(raw?: string | null): string {
+  const s = (raw ?? '').trim().toLowerCase();
+  if (!s) return 'Main Course';
+  const exact = COURSE_CATEGORIES.find((c) => c.toLowerCase() === s);
+  if (exact) return exact;
+  if (s.includes('sweet') || s.includes('dessert') || s.includes('meetha') || s.includes('halwa') || s.includes('kheer')) return 'Dessert';
+  if (s.includes('biryani') || s.includes('rice') || s.includes('pulao')) return 'Rice & Biryani';
+  if (s.includes('starter') || s.includes('snack') || s.includes('kebab') || s.includes('kabab') || s.includes('appet')) return 'Starter';
+  if (s.includes('bread') || s.includes('roti') || s.includes('naan') || s.includes('paratha')) return 'Breads';
+  if (s.includes('raita') || s.includes('salad') || s.includes('chutney')) return 'Salad & Raita';
+  if (s.includes('soup') || s.includes('shorba')) return 'Soup';
+  if (s.includes('drink') || s.includes('bever') || s.includes('juice') || s.includes('mocktail') || s.includes('tea') || s.includes('coffee')) return 'Beverage';
+  if (s.includes('break')) return 'Breakfast';
+  if (s.includes('live') || s.includes('counter') || s.includes('chaat')) return 'Live Counter';
+  if (s.includes('accomp') || s.includes('side') || s.includes('salan') || s.includes('dal')) return 'Accompaniment';
+  return raw!.trim();
+}
+
+const KNOWN_DISH_NAMES = [
+  'Chicken Dum Biryani',
+  'Mutton Dum Biryani',
+  'Hyderabadi Chicken Biryani',
+  'Hyderabadi Mutton Biryani',
+  'Veg Biryani',
+  'Egg Biryani',
+  'Chicken Fried Rice',
+  'Egg Fried Rice',
+  'Veg Fried Rice',
+  'Bagara Rice',
+  'Kushka Rice',
+  'Zeera Rice',
+  'Chicken Curry',
+  'Mutton Curry',
+  'Egg Curry',
+  'Butter Chicken',
+  'Chicken Korma',
+  'Mutton Korma',
+  'Paneer Butter Masala',
+  'Kadai Paneer',
+  'Palak Paneer',
+  'Kaju Masala',
+  'Malai Kofta',
+  'Chana Masala',
+  'Dal Makhani',
+  'Dal Tadka',
+  'Hyderabadi Dalcha',
+  'Gongura Mutton',
+  'Gongura Chicken',
+  'Chicken 65',
+  'Chicken Fry',
+  'Mutton Fry',
+  'Chicken Pepper Fry',
+  'Mutton Pepper Fry',
+  'Chicken Manchurian',
+  'Gobi Manchurian',
+  'Chilli Chicken',
+  'Chilli Paneer',
+  'Chicken Tandoori',
+  'Chicken Tikka',
+  'Chicken Kebab',
+  'Mutton Haleem',
+  'Mutton Marag',
+  'Mutton Paya',
+  'Nihari',
+  'Fish Fry',
+  'Apollo Fish',
+  'Prawns Fry',
+  'Bagara Baingan',
+  'Mirchi Ka Salan',
+  'Raita',
+  'Rumali Roti',
+  'Butter Naan',
+  'Garlic Naan',
+  'Tandoori Roti',
+  'Lachha Paratha',
+  'Double Ka Meetha',
+  'Bread Halwa',
+  'Kaddu Ki Kheer',
+  'Badam Ki Kheer',
+  'Sheer Khurma',
+  'Shahi Tukda',
+  'Gulab Jamun',
+  'Qubani Ka Meetha',
+  'Carrot Halwa',
+];
+
+function levenshtein(a: string, b: string): number {
+  const m = a.length;
+  const n = b.length;
+  if (m === 0) return n;
+  if (n === 0) return m;
+  const dp: number[] = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) {
+    let prev = dp[0];
+    dp[0] = i;
+    for (let j = 1; j <= n; j++) {
+      const tmp = dp[j];
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      dp[j] = Math.min(dp[j] + 1, dp[j - 1] + 1, prev + cost);
+      prev = tmp;
+    }
+  }
+  return dp[n];
+}
+
+/**
+ * Fast local fuzzy spelling corrector for typed dish names (e.g., "chiken bryani" -> "Chicken Dum Biryani",
+ * "duble ka metha" -> "Double Ka Meetha", "rumali rori" -> "Rumali Roti").
+ * Returns null if the name is already spelled cleanly or no close match exists.
+ */
+export function suggestDishSpelling(
+  rawDishName: string,
+  existingRecipes: Recipe[] = []
+): string | null {
+  const clean = rawDishName.trim().replace(/\s+/g, ' ');
+  if (clean.length < 4) return null;
+  const lower = clean.toLowerCase();
+
+  const candidates = Array.from(
+    new Set([...KNOWN_DISH_NAMES, ...existingRecipes.map((r) => r.name.trim()).filter(Boolean)])
+  );
+
+  // Already an exact match (ignoring case)
+  if (candidates.some((c) => c.toLowerCase() === lower)) return null;
+
+  let best: { candidate: string; score: number } | null = null;
+  for (const cand of candidates) {
+    const cLower = cand.toLowerCase();
+    const maxLen = Math.max(lower.length, cLower.length);
+    const dist = levenshtein(lower, cLower);
+    const ratio = 1 - dist / maxLen;
+    if (ratio >= 0.64 && dist > 0) {
+      if (!best || ratio > best.score) {
+        best = { candidate: cand, score: ratio };
+      }
+    }
+  }
+
+  return best?.candidate ?? null;
+}
 
 export interface GeneratedRecipeIngredient {
   name: string;
@@ -9,6 +168,7 @@ export interface GeneratedRecipeIngredient {
 }
 
 export interface GeneratedRecipeDraft {
+  correctedName?: string;
   category: string;
   suggestedPrice: number;
   prepNotes: string;
@@ -33,6 +193,7 @@ export interface InventoryIngredientRecommendation {
 }
 
 export interface DishRecommendationResult {
+  suggestedSpelling: string | null;
   category: string | null;
   suggestedPrice: number | null;
   prepNotes: string | null;
@@ -42,31 +203,25 @@ export interface DishRecommendationResult {
 
 interface IngredientSpec {
   name: string;
-  /** Quantity defined per 10 servings */
   quantity: number;
   unit: InventoryUnit;
-  /** Alternative names/aliases to improve matching across user inventories */
   aliases?: string[];
 }
 
 interface BaseDishProfile {
   label: string;
   keywords: string[];
-  /** Exclude profile if dish name contains any of these words */
   exclude?: string[];
-  category: string;
+  category: CourseCategory;
   suggestedPrice: number;
   prepNotes: string;
-  /** Optional hero protein/veg fallback only when no explicit protein/veg modifier is named */
   defaultHero?: IngredientSpec[];
   per10: IngredientSpec[];
-  /** If true, do not auto-add meat proteins unless explicitly named in dish */
   vegetarianByDefault?: boolean;
 }
 
 interface HeroModifierRule {
   keywords: string[];
-  /** Stop adding conflicting default hero meats */
   replacesProtein?: boolean;
   label: string;
   per10: IngredientSpec[];
@@ -186,7 +341,7 @@ const DISH_PROFILES: BaseDishProfile[] = [
   {
     label: 'Indo-Chinese Fried Rice / Noodles',
     keywords: ['fried rice', 'schezwan rice', 'noodles', 'chowmein', 'hakka'],
-    category: 'Main Course',
+    category: 'Rice & Biryani',
     suggestedPrice: 130,
     prepNotes: 'Stir-fry minced garlic, ginger, and green chillies on high flame, toss rice with sauces, pepper, and selected protein/vegetables.',
     per10: [
@@ -255,7 +410,7 @@ const DISH_PROFILES: BaseDishProfile[] = [
   {
     label: 'Hyderabadi Dum Biryani',
     keywords: ['biryani', 'dum biryani', 'tahari', 'tehri', 'zafrani'],
-    category: 'Main Course',
+    category: 'Rice & Biryani',
     suggestedPrice: 220,
     prepNotes: 'Marinate base with curd, fried onions, ginger-garlic, whole spices, mint, and coriander. Layer with parboiled aged basmati rice, ghee, and saffron color; seal and dum-cook.',
     defaultHero: [{ name: 'Broiler Chicken', quantity: 1.5, unit: 'kg', aliases: ['chicken'] }],
@@ -285,7 +440,7 @@ const DISH_PROFILES: BaseDishProfile[] = [
     label: 'Bagara Rice / Pulao / Kushka',
     keywords: ['bagara', 'pulao', 'pulav', 'kushka', 'zeera rice', 'jeera rice', 'ghee rice', 'plain rice'],
     exclude: ['baingan'],
-    category: 'Main Course',
+    category: 'Rice & Biryani',
     suggestedPrice: 110,
     vegetarianByDefault: true,
     prepNotes: 'Temper whole garam masala and shahi jeera in ghee & oil, sauté onions, ginger-garlic, mint, and coriander, add water and soaked rice, and steam until fluffy.',
@@ -428,12 +583,12 @@ const DISH_PROFILES: BaseDishProfile[] = [
     ],
   },
   {
-    label: 'Raita / Yogurt Dip',
-    keywords: ['raita', 'dahi', 'burhani', 'yogurt', 'curd chutney'],
-    category: 'Accompaniment',
+    label: 'Raita / Salad / Yogurt Dip',
+    keywords: ['raita', 'dahi', 'burhani', 'yogurt', 'curd chutney', 'salad'],
+    category: 'Salad & Raita',
     suggestedPrice: 35,
     vegetarianByDefault: true,
-    prepNotes: 'Whisk chilled curd smoothly, fold in finely chopped onions, green chillies, fresh mint, coriander leaves, roasted cumin powder, and salt.',
+    prepNotes: 'Whisk chilled curd smoothly, fold in finely chopped onions, tomatoes, green chillies, fresh mint, coriander leaves, roasted cumin powder, and salt.',
     per10: [
       { name: 'Curd (Yogurt)', quantity: 1.2, unit: 'kg', aliases: ['curd'] },
       { name: 'Onions', quantity: 250, unit: 'g', aliases: ['ullipaayalu'] },
@@ -487,7 +642,7 @@ const DISH_PROFILES: BaseDishProfile[] = [
   {
     label: 'Rice Special',
     keywords: ['rice'],
-    category: 'Main Course',
+    category: 'Rice & Biryani',
     suggestedPrice: 110,
     vegetarianByDefault: true,
     prepNotes: 'Soak aged rice, temper whole spices in ghee and oil, sauté aromatics, and steam gently until grains remain separate.',
@@ -538,6 +693,14 @@ function roundQty(qty: number, unit: InventoryUnit): number {
   return Math.max(0.1, Math.round(qty * 100) / 100);
 }
 
+function matchesKeyword(text: string, kw: string): boolean {
+  if (kw.length <= 4) {
+    const escaped = kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`\\b${escaped}\\b`, 'i').test(text);
+  }
+  return text.includes(kw);
+}
+
 function findMatchingInventoryItem(
   spec: { name: string; aliases?: string[] },
   inventory: InventoryItem[]
@@ -546,7 +709,6 @@ function findMatchingInventoryItem(
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean);
 
-  // Pass 1: exact match on proper English name or raw DB name
   for (const target of targets) {
     const exact = inventory.find((i) => {
       const proper = getProperIngredientName(i.name).toLowerCase();
@@ -556,16 +718,17 @@ function findMatchingInventoryItem(
     if (exact) return exact;
   }
 
-  // Pass 2: alias-aware substring match via matchesIngredientSearch
   for (const target of targets) {
     if (target.length < 3) continue;
     const hit = inventory.find((i) => matchesIngredientSearch(i.name, target));
     if (hit) return hit;
   }
 
-  // Pass 3: match on significant primary word (>= 4 chars) avoiding short generic words
   const primaryWord = targets[0]?.split(/[\s(/]/)[0] ?? '';
-  if (primaryWord.length >= 4 && !['sweet', 'fresh', 'table', 'dried', 'white', 'black', 'green', 'yellow', 'broken', 'refined', 'unsweetened', 'cooking'].includes(primaryWord)) {
+  if (
+    primaryWord.length >= 4 &&
+    !['sweet', 'fresh', 'table', 'dried', 'white', 'black', 'green', 'yellow', 'broken', 'refined', 'unsweetened', 'cooking'].includes(primaryWord)
+  ) {
     return inventory.find((i) => {
       const proper = getProperIngredientName(i.name).toLowerCase();
       return proper.includes(primaryWord) || i.name.toLowerCase().includes(primaryWord);
@@ -573,14 +736,6 @@ function findMatchingInventoryItem(
   }
 
   return undefined;
-}
-
-function matchesKeyword(text: string, kw: string): boolean {
-  if (kw.length <= 4) {
-    const escaped = kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    return new RegExp(`\\b${escaped}\\b`, 'i').test(text);
-  }
-  return text.includes(kw);
 }
 
 function pickBestProfile(dishLower: string): BaseDishProfile | null {
@@ -599,12 +754,8 @@ function pickBestProfile(dishLower: string): BaseDishProfile | null {
 }
 
 /**
- * Recommends ingredients strictly from the user's existing inventory list
- * that are relevant to the typed dish name.
- * Combines:
- *   1. Direct dish-name ingredient keyword matches (e.g., "Mutton", "Gongura", "Brinjal")
- *   2. Curated Hyderabadi/Indian banquet chef dish profiles + protein/veg modifiers
- *   3. Patterns learned from the owner's previously saved recipes
+ * Recommends spelling fixes, course category, and ingredients strictly from the user's
+ * existing inventory list matching the typed dish name.
  */
 export function recommendInventoryIngredientsForDish(params: {
   dishName: string;
@@ -614,8 +765,9 @@ export function recommendInventoryIngredientsForDish(params: {
   alreadyAddedIds?: string[];
 }): DishRecommendationResult {
   const dish = params.dishName.trim();
-  if (dish.length < 2 || params.inventoryItems.length === 0) {
+  if (dish.length < 2) {
     return {
+      suggestedSpelling: null,
       category: null,
       suggestedPrice: null,
       prepNotes: null,
@@ -624,7 +776,22 @@ export function recommendInventoryIngredientsForDish(params: {
     };
   }
 
-  const dishLower = dish.toLowerCase();
+  const suggestedSpelling = suggestDishSpelling(dish, params.existingRecipes);
+  const analysisDish = suggestedSpelling || dish;
+  const dishLower = analysisDish.toLowerCase();
+
+  if (params.inventoryItems.length === 0) {
+    const profile = pickBestProfile(dishLower);
+    return {
+      suggestedSpelling,
+      category: profile?.category ?? null,
+      suggestedPrice: profile?.suggestedPrice ?? null,
+      prepNotes: profile?.prepNotes ?? null,
+      profileLabel: profile?.label ?? null,
+      recommendations: [],
+    };
+  }
+
   const servings = Math.max(1, params.baseServings || 10);
   const factor = servings / 10;
   const addedSet = new Set(params.alreadyAddedIds ?? []);
@@ -653,17 +820,24 @@ export function recommendInventoryIngredientsForDish(params: {
   };
 
   // Layer 1: Direct dish-name matching against real inventory items
-  const dishTokens = tokenizeDishName(dish);
+  const dishTokens = tokenizeDishName(analysisDish);
   for (const token of dishTokens) {
     if (token.length < 4) continue;
     for (const inv of params.inventoryItems) {
       if (matchesIngredientSearch(inv.name, token)) {
-        upsert(inv, inv.default_unit === 'g' || inv.default_unit === 'ml' ? 250 * factor : Math.max(1, factor), inv.default_unit, 'Matches Dish Name', 100, `Contains "${token}"`);
+        upsert(
+          inv,
+          inv.default_unit === 'g' || inv.default_unit === 'ml' ? 250 * factor : Math.max(1, factor),
+          inv.default_unit,
+          'Matches Dish Name',
+          100,
+          `Contains "${token}"`
+        );
       }
     }
   }
 
-  // Layer 2: Explicit hero modifiers (Mutton, Chicken, Egg, Brinjal, Gongura, Chana Dal, Bottle Gourd, Veg)
+  // Layer 2: Explicit hero modifiers
   const matchedModifiers = HERO_MODIFIERS.filter((m) =>
     m.keywords.some((kw) => matchesKeyword(dishLower, kw))
   );
@@ -678,7 +852,7 @@ export function recommendInventoryIngredientsForDish(params: {
     }
   }
 
-  // Layer 3: Best matching culinary dish profile (strictly respecting protein overrides & veg dishes!)
+  // Layer 3: Culinary dish profile
   const profile = pickBestProfile(dishLower);
   if (profile) {
     const specs: IngredientSpec[] = [...profile.per10];
@@ -686,7 +860,6 @@ export function recommendInventoryIngredientsForDish(params: {
       specs.unshift(...profile.defaultHero);
     }
 
-    // If Mutton/Chicken Curry is typed and Mutton/Chicken Masala exists in inventory, recommend it too!
     if (dishLower.includes('mutton') && (dishLower.includes('curry') || dishLower.includes('masala') || dishLower.includes('biryani'))) {
       specs.push({ name: 'Mutton Masala', quantity: 35, unit: 'g', aliases: ['mutton masala'] });
     }
@@ -694,7 +867,6 @@ export function recommendInventoryIngredientsForDish(params: {
     for (const spec of specs) {
       const inv = findMatchingInventoryItem(spec, params.inventoryItems);
       if (inv) {
-        // Avoid adding conflicting meat if vegetarian or different protein was requested
         const properLower = inv.name.toLowerCase();
         if (hasProteinOverride && matchedModifiers.some((m) => m.label === 'Vegetarian')) {
           if (properLower.includes('chicken') || properLower.includes('mutton') || properLower.includes('egg')) {
@@ -706,7 +878,7 @@ export function recommendInventoryIngredientsForDish(params: {
     }
   }
 
-  // Layer 4: Learn from the owner's previously saved recipes sharing dish keywords
+  // Layer 4: Learn from the owner's previously saved recipes
   if (params.existingRecipes && params.existingRecipes.length > 0 && dishTokens.length > 0) {
     const invById = new Map(params.inventoryItems.map((i) => [i.id, i]));
     const scoredRecipes = params.existingRecipes
@@ -724,7 +896,6 @@ export function recommendInventoryIngredientsForDish(params: {
       for (const ing of recipe.ingredients ?? []) {
         const inv = invById.get(ing.inventory_item_id);
         if (!inv) continue;
-        // Skip meat learned from a different protein's recipe if user explicitly specified Vegetarian/Egg/Mutton/Chicken
         const invNameLower = getProperIngredientName(inv.name).toLowerCase();
         const wantsVeg = matchedModifiers.some((m) => m.label === 'Vegetarian');
         const wantsMutton = matchedModifiers.some((m) => m.label === 'Mutton');
@@ -753,14 +924,11 @@ export function recommendInventoryIngredientsForDish(params: {
     return a.properName.localeCompare(b.properName);
   });
 
-  const profileLabel = [
-    ...matchedModifiers.map((m) => m.label),
-    profile?.label,
-  ]
-    .filter(Boolean)
-    .join(' · ') || null;
+  const profileLabel =
+    [...matchedModifiers.map((m) => m.label), profile?.label].filter(Boolean).join(' · ') || null;
 
   return {
+    suggestedSpelling,
     category: profile?.category ?? null,
     suggestedPrice: profile?.suggestedPrice ?? null,
     prepNotes: profile?.prepNotes ?? null,
@@ -771,8 +939,8 @@ export function recommendInventoryIngredientsForDish(params: {
 
 /**
  * Generates an editable recipe ingredient draft scaled to baseServings.
- * Calls Gemini AI via Supabase Edge Function first (sending the full inventory list);
- * falls back seamlessly to the smart inventory-strict recommendation engine.
+ * Calls Gemini AI via Supabase Edge Function first (correcting spelling, choosing course dropdown,
+ * and matching the full inventory list); falls back seamlessly to smart local matching.
  */
 export async function generateRecipeDraft(params: {
   dishName: string;
@@ -796,6 +964,7 @@ export async function generateRecipeDraft(params: {
     const jsonMatch = raw.match(/\{[\s\S]*\}/);
     if (jsonMatch) {
       const parsed = JSON.parse(jsonMatch[0]) as {
+        corrected_name?: string;
         category?: string;
         suggested_price?: number;
         prep_notes?: string;
@@ -803,7 +972,8 @@ export async function generateRecipeDraft(params: {
       };
       if (Array.isArray(parsed.ingredients) && parsed.ingredients.length > 0) {
         return {
-          category: parsed.category || params.category || 'Main Course',
+          correctedName: parsed.corrected_name?.trim() || undefined,
+          category: normalizeCourseCategory(parsed.category || params.category),
           suggestedPrice: Number(parsed.suggested_price) > 0 ? Number(parsed.suggested_price) : 140,
           prepNotes: parsed.prep_notes || '',
           ingredients: parsed.ingredients
@@ -832,7 +1002,8 @@ export async function generateRecipeDraft(params: {
   });
 
   return {
-    category: local.category || params.category || 'Main Course',
+    correctedName: local.suggestedSpelling ?? undefined,
+    category: normalizeCourseCategory(local.category || params.category),
     suggestedPrice: local.suggestedPrice ?? 150,
     prepNotes: local.prepNotes || '',
     ingredients: local.recommendations.map((rec) => ({
@@ -873,4 +1044,89 @@ export function matchGeneratedIngredientsToInventory(
   }
 
   return { matched, unmatchedNames };
+}
+
+/**
+ * Uses Gemini AI to design a complete banquet menu from saved recipes (with smart local fallback).
+ */
+export async function suggestMenuWithAi(params: {
+  menuName: string;
+  recipes: Recipe[];
+  catalogItems: CatalogItem[];
+}): Promise<{
+  correctedName: string;
+  description: string;
+  perPersonPrice: number;
+  recipeIds: string[];
+  source: 'ai' | 'smart';
+}> {
+  const name = params.menuName.trim() || 'Royal Wedding Banquet';
+  const available = params.recipes.map((r) => ({
+    id: r.id,
+    name: r.name,
+    category: r.category,
+    price: resolveRecipePlatePrice(r, params.catalogItems),
+  }));
+
+  try {
+    const raw = await invokeAiAssistant({
+      action: 'suggest_menu',
+      menuName: name,
+      availableRecipes: available,
+    });
+    const jsonMatch = raw.match(/\{[\s\S]*\}/);
+    if (jsonMatch) {
+      const parsed = JSON.parse(jsonMatch[0]) as {
+        corrected_name?: string;
+        description?: string;
+        suggested_per_person_price?: number;
+        recipe_ids?: string[];
+      };
+      const validIds = (parsed.recipe_ids ?? []).filter((id) =>
+        params.recipes.some((r) => r.id === id)
+      );
+      if (validIds.length > 0 || parsed.description) {
+        const computedSum = validIds.reduce((sum, id) => {
+          const rec = params.recipes.find((r) => r.id === id);
+          return sum + (rec ? resolveRecipePlatePrice(rec, params.catalogItems) : 0);
+        }, 0);
+        return {
+          correctedName: parsed.corrected_name?.trim() || name,
+          description: parsed.description?.trim() || '',
+          perPersonPrice:
+            Number(parsed.suggested_per_person_price) > 0
+              ? Number(parsed.suggested_per_person_price)
+              : Math.max(250, computedSum),
+          recipeIds: validIds,
+          source: 'ai',
+        };
+      }
+    }
+  } catch {
+    // Graceful local curation fallback
+  }
+
+  const lower = name.toLowerCase();
+  const isVeg = lower.includes('veg') || lower.includes('pure veg');
+  const pool = isVeg
+    ? available.filter(
+        (r) =>
+          !r.name.toLowerCase().includes('chicken') &&
+          !r.name.toLowerCase().includes('mutton') &&
+          !r.name.toLowerCase().includes('egg')
+      )
+    : available;
+  const picks = pool.slice(0, Math.min(5, pool.length));
+  const total = picks.reduce((s, p) => s + p.price, 0);
+
+  return {
+    correctedName: name,
+    description: `Curated hospitality feast featuring ${picks
+      .map((p) => p.name)
+      .slice(0, 4)
+      .join(', ')}.`,
+    perPersonPrice: Math.max(250, Math.round(total * 0.9) || 450),
+    recipeIds: picks.map((p) => p.id),
+    source: 'smart',
+  };
 }

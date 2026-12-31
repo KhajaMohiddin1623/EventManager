@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { MessageCircle, Plus, Trash2 } from 'lucide-react';
+import { Copy, MessageCircle, Plus, Sparkles, Trash2 } from 'lucide-react';
 import {
   deleteCustomerPayment,
   fetchCustomerPayments,
@@ -11,8 +11,9 @@ import type { CustomerPayment, EventRecord } from '../../types/database';
 import { useAuth } from '../../contexts/AuthContext';
 import { formatCurrency, formatDate, getErrorMessage, getTodayDateStr } from '../../lib/formatters';
 import { buildPaymentReminderUrl } from '../../lib/whatsapp';
+import { invokeAiAssistant } from '../../services/aiService';
 import { Card, CardContent } from '../../components/ui/Card';
-import { Input, Select } from '../../components/ui/Input';
+import { Input, Select, Textarea } from '../../components/ui/Input';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { Modal } from '../../components/ui/Modal';
@@ -39,6 +40,10 @@ export function PaymentsPage({
   const code = settings?.currency_code ?? 'INR';
 
   const [modalOpen, setModalOpen] = useState(false);
+  const [aiReminderEvent, setAiReminderEvent] = useState<EventRecord | null>(null);
+  const [aiReminderLang, setAiReminderLang] = useState<'English' | 'Telugu' | 'Hindi' | 'Urdu'>('English');
+  const [aiReminderText, setAiReminderText] = useState('');
+  const [draftingAiReminder, setDraftingAiReminder] = useState(false);
   const [eventId, setEventId] = useState(fixedEventId ?? '');
   const [amount, setAmount] = useState(0);
   const [paymentDate, setPaymentDate] = useState(() => getTodayDateStr());
@@ -123,6 +128,41 @@ export function PaymentsPage({
     }
   };
 
+  const handleDraftAiReminder = async (ev: EventRecord, lang: 'English' | 'Telugu' | 'Hindi' | 'Urdu') => {
+    setDraftingAiReminder(true);
+    try {
+      const bal = Math.max(Number(ev.net_selling_total) - Number(ev.amount_collected), 0);
+      const text = await invokeAiAssistant({
+        action: 'draft_payment_reminder',
+        targetLanguage: lang,
+        reminderContext: {
+          businessName: settings?.business_name || 'MOIN EVENTS',
+          customerName: ev.customer?.full_name || 'Valued Client',
+          bookingRef: ev.booking_ref,
+          eventTitle: ev.title,
+          eventDate: formatDate(ev.event_date),
+          balanceDue: formatCurrency(bal, symbol, code),
+          dueDate: ev.payment_due_date ? formatDate(ev.payment_due_date) : null,
+        },
+      });
+      setAiReminderText(text);
+    } catch (err) {
+      pushToast({
+        kind: 'error',
+        title: 'AI draft failed',
+        description: getErrorMessage(err),
+      });
+    } finally {
+      setDraftingAiReminder(false);
+    }
+  };
+
+  const openAiReminderModal = (ev: EventRecord) => {
+    setAiReminderEvent(ev);
+    setAiReminderText('');
+    void handleDraftAiReminder(ev, aiReminderLang);
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -133,6 +173,16 @@ export function PaymentsPage({
           </strong>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {fixedEvent && (
+            <Button
+              size="sm"
+              variant="secondary"
+              icon={<Sparkles className="h-4 w-4" />}
+              onClick={() => openAiReminderModal(fixedEvent)}
+            >
+              AI Message
+            </Button>
+          )}
           {fixedReminderUrl && (
             <Button
               size="sm"
@@ -196,16 +246,26 @@ export function PaymentsPage({
                         </strong>
                       </p>
                     </div>
-                    {url && (
+                    <div className="flex flex-wrap items-center gap-2">
                       <Button
                         size="sm"
-                        variant="outline"
-                        icon={<MessageCircle className="h-3.5 w-3.5 text-emerald-600" />}
-                        onClick={() => window.open(url, '_blank', 'noopener,noreferrer')}
+                        variant="secondary"
+                        icon={<Sparkles className="h-3.5 w-3.5" />}
+                        onClick={() => openAiReminderModal(ev)}
                       >
-                        WhatsApp Reminder
+                        AI Message
                       </Button>
-                    )}
+                      {url && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          icon={<MessageCircle className="h-3.5 w-3.5 text-emerald-600" />}
+                          onClick={() => window.open(url, '_blank', 'noopener,noreferrer')}
+                        >
+                          WhatsApp Reminder
+                        </Button>
+                      )}
+                    </div>
                   </div>
                 );
               })}
@@ -325,6 +385,89 @@ export function PaymentsPage({
             <Button type="submit">Save Payment</Button>
           </div>
         </form>
+      </Modal>
+      <Modal
+        open={Boolean(aiReminderEvent)}
+        onClose={() => setAiReminderEvent(null)}
+        title="AI WhatsApp Payment Reminder"
+        subtitle={
+          aiReminderEvent
+            ? `${aiReminderEvent.booking_ref} · ${aiReminderEvent.customer?.full_name ?? 'Client'}`
+            : undefined
+        }
+      >
+        {aiReminderEvent && (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-end gap-2">
+              <div className="flex-1 min-w-[140px]">
+                <Select
+                  label="Message Language"
+                  value={aiReminderLang}
+                  onChange={(e) => {
+                    const lang = e.target.value as 'English' | 'Telugu' | 'Hindi' | 'Urdu';
+                    setAiReminderLang(lang);
+                    void handleDraftAiReminder(aiReminderEvent, lang);
+                  }}
+                >
+                  <option value="English">English</option>
+                  <option value="Telugu">Telugu (తెలుగు)</option>
+                  <option value="Hindi">Hindi (हिन्दी)</option>
+                  <option value="Urdu">Urdu (اردو)</option>
+                </Select>
+              </div>
+              <Button
+                type="button"
+                variant="secondary"
+                loading={draftingAiReminder}
+                icon={<Sparkles className="h-3.5 w-3.5" />}
+                onClick={() => void handleDraftAiReminder(aiReminderEvent, aiReminderLang)}
+              >
+                Regenerate
+              </Button>
+            </div>
+
+            <Textarea
+              label="Editable WhatsApp Message"
+              rows={6}
+              placeholder={draftingAiReminder ? 'Gemini AI is drafting your message...' : 'Message text...'}
+              value={aiReminderText}
+              onChange={(e) => setAiReminderText(e.target.value)}
+            />
+
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                icon={<Copy className="h-3.5 w-3.5" />}
+                disabled={!aiReminderText.trim()}
+                onClick={() => {
+                  void navigator.clipboard.writeText(aiReminderText);
+                  pushToast({ kind: 'success', title: 'Copied message' });
+                }}
+              >
+                Copy
+              </Button>
+              {aiReminderEvent.customer?.phone && (
+                <Button
+                  type="button"
+                  icon={<MessageCircle className="h-3.5 w-3.5" />}
+                  disabled={!aiReminderText.trim()}
+                  onClick={() => {
+                    const digits = aiReminderEvent.customer!.phone.replace(/\D/g, '');
+                    const phone = digits.length === 10 ? `91${digits}` : digits;
+                    window.open(
+                      `https://wa.me/${phone}?text=${encodeURIComponent(aiReminderText)}`,
+                      '_blank',
+                      'noopener,noreferrer'
+                    );
+                  }}
+                >
+                  Send on WhatsApp
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
       </Modal>
     </div>
   );

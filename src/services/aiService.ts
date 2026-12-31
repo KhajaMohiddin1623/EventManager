@@ -27,12 +27,41 @@ export async function fetchMenuRecommendations(params: {
 }
 
 export async function invokeAiAssistant(body: {
-  action: 'translate_recipe' | 'draft_presentation_copy' | 'generate_recipe';
+  action:
+    | 'translate_recipe'
+    | 'draft_presentation_copy'
+    | 'generate_recipe'
+    | 'suggest_menu'
+    | 'draft_payment_reminder'
+    | 'ask_copilot';
   targetLanguage?: string;
   recipeName?: string;
+  menuName?: string;
   guestCount?: number;
   prepNotes?: string | null;
+  availableRecipes?: Array<{ id: string; name: string; category: string; price: number }>;
   ingredients?: Array<{ name: string; quantity: number; unit: string }>;
+  reminderContext?: {
+    businessName: string;
+    customerName: string;
+    bookingRef: string;
+    eventTitle: string;
+    eventDate: string;
+    balanceDue: string;
+    dueDate?: string | null;
+  };
+  copilotQuestion?: string;
+  copilotContext?: {
+    businessName: string;
+    userRole: string;
+    upcomingEventsCount: number;
+    pendingBalanceTotal: string;
+    recipesCount: number;
+    menusCount: number;
+    lowStockCount: number;
+    lowStockNames: string[];
+    sampleRecipes: string[];
+  };
   eventContext?: {
     businessName: string;
     bookingRef: string;

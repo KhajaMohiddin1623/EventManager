@@ -50,9 +50,12 @@ import {
 } from '../../lib/visualAssets';
 import { getProperIngredientName } from '../../lib/ingredientNames';
 import {
+  COURSE_CATEGORIES,
   generateRecipeDraft,
   matchGeneratedIngredientsToInventory,
+  normalizeCourseCategory,
   recommendInventoryIngredientsForDish,
+  suggestMenuWithAi,
   type InventoryIngredientRecommendation,
 } from '../../lib/recipeGenerator';
 import { IngredientSearchPicker } from './IngredientSearchPicker';
@@ -97,6 +100,7 @@ export function CateringPage() {
   const [editingRecipe, setEditingRecipe] = useState<Recipe | null>(null);
   const [recipeName, setRecipeName] = useState('');
   const [recipeCategory, setRecipeCategory] = useState('Main Course');
+  const [customCategoryMode, setCustomCategoryMode] = useState(false);
   const [baseServings, setBaseServings] = useState(100);
   const [yieldFactor, setYieldFactor] = useState(1);
   const [recipeImageUrl, setRecipeImageUrl] = useState('');
@@ -124,6 +128,7 @@ export function CateringPage() {
   const [perPersonPrice, setPerPersonPrice] = useState(450);
   const [fixedMenuPrice, setFixedMenuPrice] = useState(0);
   const [selectedRecipeIds, setSelectedRecipeIds] = useState<string[]>([]);
+  const [generatingMenuAi, setGeneratingMenuAi] = useState(false);
 
   const { data: menus = [] } = useQuery({ queryKey: ['menus'], queryFn: fetchMenus });
   const { data: recipes = [] } = useQuery({ queryKey: ['recipes'], queryFn: fetchRecipes });
@@ -145,7 +150,10 @@ export function CateringPage() {
   const openRecipeModal = (recipe?: Recipe) => {
     setEditingRecipe(recipe ?? null);
     setRecipeName(recipe?.name ?? '');
-    setRecipeCategory(recipe?.category ?? 'Main Course');
+    const normalizedCat = normalizeCourseCategory(recipe?.category ?? 'Main Course');
+    const isStandard = (COURSE_CATEGORIES as readonly string[]).includes(normalizedCat);
+    setRecipeCategory(normalizedCat);
+    setCustomCategoryMode(!isStandard);
     setBaseServings(recipe?.base_servings ?? 300);
     setYieldFactor(recipe?.yield_factor ?? 1);
     setRecipeImageUrl(recipe?.image_url ?? '');
@@ -197,7 +205,10 @@ export function CateringPage() {
       ];
     });
     if (!editingRecipe && recipeIngs.length === 0) {
-      if (dishRecommendation.category) setRecipeCategory(dishRecommendation.category);
+      if (dishRecommendation.category) {
+        setRecipeCategory(dishRecommendation.category);
+        setCustomCategoryMode(false);
+      }
       if (dishRecommendation.prepNotes && !prepNotes.trim()) {
         setPrepNotes(dishRecommendation.prepNotes);
       }
@@ -222,7 +233,10 @@ export function CateringPage() {
       return [...prev, ...additions];
     });
     if (!editingRecipe) {
-      if (dishRecommendation.category) setRecipeCategory(dishRecommendation.category);
+      if (dishRecommendation.category) {
+        setRecipeCategory(dishRecommendation.category);
+        setCustomCategoryMode(false);
+      }
       if (dishRecommendation.prepNotes && !prepNotes.trim()) {
         setPrepNotes(dishRecommendation.prepNotes);
       }
@@ -237,6 +251,45 @@ export function CateringPage() {
     });
   };
 
+  const handleSuggestMenuWithAi = async () => {
+    if (!menuName.trim()) {
+      pushToast({
+        kind: 'info',
+        title: 'Enter a menu title first',
+        description: 'Type e.g. "Royal Wedding Feast" or "Pure Veg Lunch", then click AI Build Menu.',
+      });
+      return;
+    }
+    setGeneratingMenuAi(true);
+    try {
+      const suggestion = await suggestMenuWithAi({
+        menuName: menuName.trim(),
+        recipes,
+        catalogItems,
+      });
+      setMenuName(suggestion.correctedName);
+      if (suggestion.description) setMenuDesc(suggestion.description);
+      if (suggestion.perPersonPrice > 0) setPerPersonPrice(suggestion.perPersonPrice);
+      if (suggestion.recipeIds.length > 0) setSelectedRecipeIds(suggestion.recipeIds);
+      pushToast({
+        kind: 'success',
+        title:
+          suggestion.source === 'ai'
+            ? `AI curated ${suggestion.recipeIds.length} dish(es)`
+            : `Smart menu built (${suggestion.recipeIds.length} dishes)`,
+        description: 'Spelling, description, price, and dishes updated — review and save.',
+      });
+    } catch (err) {
+      pushToast({
+        kind: 'error',
+        title: 'Could not build menu',
+        description: getErrorMessage(err),
+      });
+    } finally {
+      setGeneratingMenuAi(false);
+    }
+  };
+
   const handleGenerateRecipeWithAi = async () => {
     if (!recipeName.trim()) {
       pushToast({
@@ -249,8 +302,9 @@ export function CateringPage() {
     setGeneratingAi(true);
     setAiUnmatched([]);
     try {
+      const prevName = recipeName.trim();
       const draft = await generateRecipeDraft({
-        dishName: recipeName.trim(),
+        dishName: prevName,
         baseServings: Math.max(1, baseServings || 10),
         category: recipeCategory,
         availableInventory: inventoryItems,
@@ -262,8 +316,15 @@ export function CateringPage() {
         draft.ingredients,
         inventoryItems
       );
+      let spellingNote = '';
+      if (draft.correctedName && draft.correctedName.toLowerCase() !== prevName.toLowerCase()) {
+        setRecipeName(draft.correctedName);
+        spellingNote = `Renamed "${prevName}" → "${draft.correctedName}". `;
+      }
       if (matched.length > 0) setRecipeIngs(matched);
-      setRecipeCategory(draft.category);
+      const normCat = normalizeCourseCategory(draft.category);
+      setRecipeCategory(normCat);
+      setCustomCategoryMode(!(COURSE_CATEGORIES as readonly string[]).includes(normCat));
       if (draft.prepNotes) setPrepNotes(draft.prepNotes);
       if (recipePlatePrice === 0 || !editingRecipe) {
         setRecipePlatePrice(draft.suggestedPrice);
@@ -276,9 +337,10 @@ export function CateringPage() {
             ? `AI matched ${matched.length} ingredient(s) from your stock`
             : `Smart match found ${matched.length} ingredient(s) in your stock`,
         description:
-          unmatchedNames.length > 0
+          spellingNote +
+          (unmatchedNames.length > 0
             ? `${unmatchedNames.length} extra item(s) not in inventory yet — listed below.`
-            : 'Review and edit quantities or units before saving.',
+            : 'Course, spelling, and quantities updated — review before saving.'),
       });
     } catch (err) {
       pushToast({
@@ -906,19 +968,72 @@ export function CateringPage() {
       >
         <form onSubmit={(e) => void handleSaveRecipe(e)} className="space-y-4">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <Input
-              label="Dish / Recipe Name"
-              required
-              placeholder="e.g., Hyderabadi Mutton Dum Biryani"
-              value={recipeName}
-              onChange={(e) => setRecipeName(e.target.value)}
-            />
-            <Input
-              label="Course / Category"
-              required
-              value={recipeCategory}
-              onChange={(e) => setRecipeCategory(e.target.value)}
-            />
+            <div className="space-y-1.5">
+              <Input
+                label="Dish / Recipe Name"
+                required
+                placeholder="e.g., Hyderabadi Mutton Dum Biryani"
+                value={recipeName}
+                onChange={(e) => setRecipeName(e.target.value)}
+              />
+              {dishRecommendation.suggestedSpelling && (
+                <button
+                  type="button"
+                  onClick={() => setRecipeName(dishRecommendation.suggestedSpelling!)}
+                  className="inline-flex items-center gap-1 rounded-full border border-champagne-400/70 bg-champagne-50 dark:bg-champagne-950/50 px-2.5 py-0.5 text-[11px] font-medium text-champagne-800 dark:text-champagne-200 hover:bg-champagne-100 cursor-pointer"
+                >
+                  <Sparkles className="h-3 w-3 text-champagne-600 dark:text-champagne-400" />
+                  Did you mean: <strong>{dishRecommendation.suggestedSpelling}</strong>? (Tap to fix)
+                </button>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <Select
+                label="Course / Type of Dish"
+                required
+                value={customCategoryMode ? '__custom__' : recipeCategory}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val === '__custom__') {
+                    setCustomCategoryMode(true);
+                    setRecipeCategory('');
+                  } else {
+                    setCustomCategoryMode(false);
+                    setRecipeCategory(val);
+                  }
+                }}
+              >
+                {COURSE_CATEGORIES.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+                <option value="__custom__">Custom Type...</option>
+              </Select>
+              {customCategoryMode && (
+                <Input
+                  placeholder="Enter custom dish type..."
+                  required
+                  value={recipeCategory}
+                  onChange={(e) => setRecipeCategory(e.target.value)}
+                />
+              )}
+              {dishRecommendation.category &&
+                dishRecommendation.category !== recipeCategory && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRecipeCategory(dishRecommendation.category!);
+                      setCustomCategoryMode(false);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-full border border-emerald-400/60 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-0.5 text-[11px] font-medium text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100 cursor-pointer"
+                  >
+                    <Sparkles className="h-3 w-3" />
+                    Suggested type: <strong>{dishRecommendation.category}</strong> (Apply)
+                  </button>
+                )}
+            </div>
             <Input
               label="Base Serving Count"
               type="number"
@@ -1169,13 +1284,27 @@ export function CateringPage() {
         title={editingMenu ? `Edit Menu: ${editingMenu.name}` : 'Create Catering Menu'}
       >
         <form onSubmit={(e) => void handleSaveMenu(e)} className="space-y-4">
-          <Input
-            label="Menu Name"
-            required
-            placeholder="e.g., Royal Deccan Wedding Feast"
-            value={menuName}
-            onChange={(e) => setMenuName(e.target.value)}
-          />
+          <div className="flex flex-col sm:flex-row sm:items-end gap-2">
+            <div className="flex-1 min-w-0">
+              <Input
+                label="Menu Name"
+                required
+                placeholder="e.g., Royal Deccan Wedding Feast"
+                value={menuName}
+                onChange={(e) => setMenuName(e.target.value)}
+              />
+            </div>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              loading={generatingMenuAi}
+              icon={<Sparkles className="h-3.5 w-3.5" />}
+              onClick={() => void handleSuggestMenuWithAi()}
+            >
+              AI Build Menu
+            </Button>
+          </div>
           <div className="grid grid-cols-2 gap-3">
             <Input
               label="Per-Person Selling Price"
