@@ -28,7 +28,7 @@ export const DEFAULT_FEAST_MENU: FeastMenuEntry[] = [
 ];
 
 export const FEAST_STAGES: FeastStageInfo[] = [
-  { step: 1, title: 'Procedural Instancing', detail: '2,200+ saffron basmati grains, fried onions & mint leaves via InstancedMesh' },
+  { step: 1, title: 'Procedural Instancing', detail: 'Saffron rice highlights, crispy fried onions & mint leaves via InstancedMesh' },
   { step: 2, title: 'Detailed 3D Modeling', detail: 'Brass biryani charger, copper curry handi, dessert bowl, raita & angled menu stand' },
   { step: 3, title: 'PBR Materials', detail: 'MeshPhysicalMaterial clearcoat oil/syrup sheen, warm rice sheen & hammered brass' },
   { step: 4, title: 'Normal + Alpha Maps', detail: 'Procedural canvas spice speckles, wood grain, meat ridges & crisp menu typography' },
@@ -524,36 +524,48 @@ export function createFeastScene(
   const aoTex = makeContactAoTexture();
   let menuCardTex = makeMenuCardTexture(initialMenu, guestCount, currencySymbol);
 
+  // Real studio food photography projected onto sculpted 3D food surfaces for authentic realism
+  const photoLoader = new THREE.TextureLoader();
+  const loadDishTex = (url: string) => {
+    const tex = photoLoader.load(url);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+    return tex;
+  };
+  const biryaniPhoto = loadDishTex('/images/dishes/chicken-biryani.jpg');
+  const curryPhoto = loadDishTex('/images/dishes/chicken-curry.jpg');
+  const halwaPhoto = loadDishTex('/images/dishes/bread-halwa.jpg');
+
   const tableMat = new THREE.MeshPhysicalMaterial({ color: '#2b1c14', roughness: 0.78, metalness: 0.0 });
   const brassMat = new THREE.MeshPhysicalMaterial({ color: '#c8a35a', roughness: 0.28, metalness: 0.9 });
   const copperMat = new THREE.MeshPhysicalMaterial({ color: '#a85f36', roughness: 0.26, metalness: 0.88 });
   const ceramicMat = new THREE.MeshPhysicalMaterial({ color: '#f3eee4', roughness: 0.35, metalness: 0.0 });
-  const riceBaseMat = new THREE.MeshPhysicalMaterial({ color: '#f5dca4', roughness: 0.62, metalness: 0.0 });
-  const grainMat = new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.52, metalness: 0.0 });
-  const onionMat = new THREE.MeshPhysicalMaterial({ color: '#6b3314', roughness: 0.48, metalness: 0.0 });
+  const riceBaseMat = new THREE.MeshPhysicalMaterial({ color: '#e6b86a', roughness: 0.58, metalness: 0.0 });
+  const grainMat = new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.45, metalness: 0.0 });
+  const onionMat = new THREE.MeshPhysicalMaterial({ color: '#56260b', roughness: 0.42, metalness: 0.0 });
   const mintMat = new THREE.MeshPhysicalMaterial({
     color: '#2e6b2d',
     roughness: 0.55,
     side: THREE.DoubleSide,
     alphaTest: 0.35,
   });
-  const curryMat = new THREE.MeshPhysicalMaterial({ color: '#8f260c', roughness: 0.38, metalness: 0.0 });
+  const curryMat = new THREE.MeshPhysicalMaterial({ color: '#9c2d12', roughness: 0.28, metalness: 0.0 });
   const oilSheenMat = new THREE.MeshPhysicalMaterial({
-    color: '#b83c10',
+    color: '#c84b14',
     roughness: 0.06,
     metalness: 0.12,
     clearcoat: 1.0,
     clearcoatRoughness: 0.04,
     transparent: true,
-    opacity: 0.48,
+    opacity: 0.26,
   });
   const raitaMat = new THREE.MeshPhysicalMaterial({ color: '#f3efe4', roughness: 0.38, metalness: 0.0 });
   const syrupMat = new THREE.MeshPhysicalMaterial({
-    color: '#8f4312',
-    roughness: 0.12,
+    color: '#9e531d',
+    roughness: 0.1,
     metalness: 0.05,
     transparent: true,
-    opacity: 0.78,
+    opacity: 0.92,
   });
   const jamunMat = new THREE.MeshPhysicalMaterial({ color: '#5c260e', roughness: 0.24, metalness: 0.0 });
   const meethaMat = new THREE.MeshPhysicalMaterial({ color: '#b76a24', roughness: 0.45, metalness: 0.0 });
@@ -618,7 +630,17 @@ export function createFeastScene(
   detailVesselsGroup.add(ceramicWell);
 
   const moundGeo = new THREE.SphereGeometry(1.36, 48, 28, 0, Math.PI * 2, 0, Math.PI * 0.52);
-  moundGeo.scale(1, 0.56, 1);
+  moundGeo.scale(1, 0.52, 1);
+  // Apply crisp top-down planar UVs so the real biryani photo wraps without polar pinching
+  {
+    const mPos = moundGeo.attributes.position;
+    const mUv = new Float32Array(mPos.count * 2);
+    for (let i = 0; i < mPos.count; i++) {
+      mUv[i * 2] = Math.min(0.99, Math.max(0.01, mPos.getX(i) / 2.72 + 0.5));
+      mUv[i * 2 + 1] = Math.min(0.99, Math.max(0.01, mPos.getZ(i) / 2.72 + 0.5));
+    }
+    moundGeo.setAttribute('uv', new THREE.BufferAttribute(mUv, 2));
+  }
   const moundMesh = new THREE.Mesh(moundGeo, riceBaseMat);
   moundMesh.position.set(0, 0.12, 0);
   moundMesh.castShadow = true;
@@ -626,40 +648,33 @@ export function createFeastScene(
   biryaniGroup.add(moundMesh);
   addAo(0, 0.2, 2.38, 0.72);
 
-  // Stage 1: Instanced basmati rice grains, fried onions & mint leaves
+  // Stage 1: Delicate saffron-gold instanced highlights, caramelized onions & mint leaves
+  // (No harsh white sprinkles — blends naturally into the real biryani photography!)
   const rng = mulberry32(2026);
-  const grainGeo = new THREE.CapsuleGeometry(0.017, 0.088, 3, 6);
+  const grainGeo = new THREE.CapsuleGeometry(0.013, 0.068, 3, 6);
   grainGeo.rotateZ(Math.PI / 2);
-  const GRAIN_COUNT = 2200;
+  const GRAIN_COUNT = 240;
   const riceInst = new THREE.InstancedMesh(grainGeo, grainMat, GRAIN_COUNT);
   riceInst.castShadow = true;
   riceInst.receiveShadow = true;
   const dummy = new THREE.Object3D();
   const cTmp = new THREE.Color();
-  const ricePalette = ['#fff8e7', '#f7e6b5', '#efc86d', '#e09a2b', '#c96f18'];
+  const ricePalette = ['#e5b14c', '#d9982c', '#c87c1c', '#f0cf7d'];
 
   for (let i = 0; i < GRAIN_COUNT; i++) {
-    const r = Math.sqrt(rng()) * 1.29;
+    const r = Math.sqrt(rng()) * 1.18;
     const theta = rng() * Math.PI * 2;
     const x = Math.cos(theta) * r;
     const z = Math.sin(theta) * r;
     const normR = Math.min(1, r / 1.36);
-    const domeY = Math.sqrt(Math.max(0, 1 - normR * normR)) * 0.76 + 0.12;
-    dummy.position.set(x, domeY + (rng() - 0.35) * 0.04, z);
-    dummy.rotation.set((rng() - 0.5) * 0.9, rng() * Math.PI * 2, (rng() - 0.5) * 0.9);
-    const s = 0.85 + rng() * 0.42;
+    const domeY = Math.sqrt(Math.max(0, 1 - normR * normR)) * 0.7 + 0.12;
+    dummy.position.set(x, domeY + (rng() - 0.5) * 0.02, z);
+    dummy.rotation.set((rng() - 0.5) * 0.65, rng() * Math.PI * 2, (rng() - 0.5) * 0.65);
+    const s = 0.75 + rng() * 0.35;
     dummy.scale.set(s, s, s);
     dummy.updateMatrix();
     riceInst.setMatrixAt(i, dummy.matrix);
-
-    const saffronWave = Math.sin(x * 3.1 + z * 2.4) * 0.5 + 0.5;
-    const pick =
-      saffronWave > 0.78 && rng() > 0.3
-        ? ricePalette[3 + (rng() > 0.55 ? 1 : 0)]
-        : saffronWave > 0.52 && rng() > 0.45
-          ? ricePalette[2]
-          : ricePalette[rng() > 0.4 ? 0 : 1];
-    cTmp.set(pick);
+    cTmp.set(ricePalette[Math.floor(rng() * ricePalette.length)]);
     riceInst.setColorAt(i, cTmp);
   }
   riceInst.instanceMatrix.needsUpdate = true;
@@ -948,9 +963,19 @@ export function createFeastScene(
     shadeMat.bumpScale = maps ? 0.022 : 0;
     copperMat.bumpMap = maps ? brassBump : null;
     copperMat.bumpScale = maps ? 0.022 : 0;
-    curryMat.map = maps ? curryTex.color : null;
-    curryMat.bumpMap = maps ? curryTex.bump : null;
-    curryMat.bumpScale = maps ? 0.032 : 0;
+    // Project real studio food photos with matching bump relief at Stage 4+
+    riceBaseMat.map = maps ? biryaniPhoto : null;
+    riceBaseMat.bumpMap = maps ? biryaniPhoto : null;
+    riceBaseMat.bumpScale = maps ? 0.048 : 0;
+    riceBaseMat.color.set(maps ? '#ffffff' : '#e6b86a');
+    curryMat.map = maps ? curryPhoto : null;
+    curryMat.bumpMap = maps ? curryPhoto : curryTex.bump;
+    curryMat.bumpScale = maps ? 0.036 : 0;
+    curryMat.color.set(maps ? '#ffffff' : '#9c2d12');
+    syrupMat.map = maps ? halwaPhoto : null;
+    syrupMat.bumpMap = maps ? halwaPhoto : null;
+    syrupMat.bumpScale = maps ? 0.024 : 0;
+    syrupMat.color.set(maps ? '#ffffff' : '#9e531d');
     raitaMat.map = maps ? raitaTex : null;
     mintMat.alphaMap = maps ? leafAlpha : null;
     tableMat.map = maps ? woodTex.color : null;
@@ -1076,6 +1101,9 @@ export function createFeastScene(
       leafAlpha.dispose();
       aoTex.dispose();
       menuCardTex.dispose();
+      biryaniPhoto.dispose();
+      curryPhoto.dispose();
+      halwaPhoto.dispose();
       composer.dispose();
       renderer.dispose();
       container.innerHTML = '';

@@ -15,16 +15,23 @@ function shouldShowIntro(): boolean {
   }
 }
 
+function checkIsPortrait(): boolean {
+  if (typeof window === 'undefined') return false;
+  return window.innerWidth / Math.max(1, window.innerHeight) < 1.1;
+}
+
 /**
- * True edge-to-edge fullscreen opening video calibrated to ~3 seconds.
- * Plays muted inline for reliable autoplay, with minimal Sound & Skip controls,
- * and cross-dissolves seamlessly into the matte-obsidian Login Page underneath.
+ * Adaptive fullscreen opening video:
+ * - On desktop/landscape: true edge-to-edge 4K object-cover fill.
+ * - On mobile/portrait: seamless warm pearl-ivory ambient backdrop + crisp un-cropped
+ *   centered logo video so the full ME crest, curtains, and cloche never get clipped!
  */
 export function OpeningVideoIntro() {
   const [mounted, setMounted] = useState<boolean>(() => shouldShowIntro());
   const [exiting, setExiting] = useState(false);
   const [muted, setMuted] = useState(true);
   const [videoReady, setVideoReady] = useState(false);
+  const [isPortrait, setIsPortrait] = useState<boolean>(() => checkIsPortrait());
   const [progress, setProgress] = useState(0);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const dismissedRef = useRef(false);
@@ -42,6 +49,16 @@ export function OpeningVideoIntro() {
     window.setTimeout(() => {
       setMounted(false);
     }, EXIT_FADE_MS);
+  }, []);
+
+  useEffect(() => {
+    const onResize = () => setIsPortrait(checkIsPortrait());
+    window.addEventListener('resize', onResize);
+    window.addEventListener('orientationchange', onResize);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('orientationchange', onResize);
+    };
   }, []);
 
   useEffect(() => {
@@ -83,12 +100,23 @@ export function OpeningVideoIntro() {
 
   return (
     <div
-      className={`no-print fixed inset-0 z-[200] overflow-hidden bg-[#0b0b0c] transition-opacity ease-[cubic-bezier(0.22,1,0.36,1)] ${
-        exiting ? 'opacity-0 pointer-events-none' : 'opacity-100'
-      }`}
+      className={`no-print fixed inset-0 z-[200] flex items-center justify-center overflow-hidden transition-opacity ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        isPortrait ? 'bg-[#e6dfd1]' : 'bg-[#0b0b0c]'
+      } ${exiting ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}
       style={{ transitionDuration: `${EXIT_FADE_MS}ms` }}
       aria-label="MOIN EVENTS Opening Intro"
     >
+      {/* Seamless warm radial champagne-ivory ambient backdrop for portrait mobile screens */}
+      {isPortrait && (
+        <div
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              'radial-gradient(circle at 50% 50%, #f5efe3 0%, #e7dfd0 48%, #c9beaa 100%)',
+          }}
+        />
+      )}
+
       <video
         ref={videoRef}
         src="/opening.mp4?v=4k"
@@ -96,9 +124,7 @@ export function OpeningVideoIntro() {
         muted={muted}
         playsInline
         preload="auto"
-        onLoadedMetadata={() => {
-          setVideoReady(true);
-        }}
+        onLoadedMetadata={() => setVideoReady(true)}
         onTimeUpdate={(e) => {
           const v = e.currentTarget;
           if (v.duration > 0) {
@@ -108,26 +134,26 @@ export function OpeningVideoIntro() {
         onCanPlay={() => setVideoReady(true)}
         onEnded={finishIntro}
         onError={finishIntro}
-        className={`h-full w-full object-cover transition-opacity duration-500 ${
-          videoReady ? 'opacity-100' : 'opacity-0'
-        }`}
+        className={`relative z-10 h-full w-full transition-opacity duration-500 ${
+          isPortrait ? 'object-contain' : 'object-cover'
+        } ${videoReady ? 'opacity-100' : 'opacity-0'}`}
         style={{ transform: 'translateZ(0)' }}
       />
 
       {/* Thin bottom progress hairline */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 h-[2px] bg-white/10">
+      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 h-[2.5px] bg-black/10">
         <div
-          className="h-full bg-gradient-to-r from-champagne-600 via-champagne-300 to-champagne-500 transition-[width] duration-100 ease-linear"
+          className="h-full bg-gradient-to-r from-champagne-700 via-champagne-400 to-champagne-600 transition-[width] duration-100 ease-linear"
           style={{ width: `${progress}%` }}
         />
       </div>
 
-      {/* Minimal corner controls */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex items-center justify-between gap-3 p-4 sm:p-6">
+      {/* Responsive bottom corner controls */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex items-center justify-between gap-3 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6">
         <button
           type="button"
           onClick={toggleMute}
-          className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full border border-champagne-400/35 bg-[#111110]/70 px-3.5 py-1.5 text-[11px] font-medium tracking-[0.1em] uppercase text-champagne-100 backdrop-blur-md transition-colors hover:border-champagne-300/70 hover:bg-[#1c1917] cursor-pointer"
+          className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full border border-champagne-400/40 bg-[#111110]/80 px-3.5 py-1.5 text-[11px] font-medium tracking-[0.1em] uppercase text-champagne-100 backdrop-blur-md transition-colors hover:border-champagne-300 hover:bg-[#1c1917] cursor-pointer"
           aria-label={muted ? 'Unmute intro video' : 'Mute intro video'}
         >
           {muted ? (
@@ -146,7 +172,7 @@ export function OpeningVideoIntro() {
         <button
           type="button"
           onClick={finishIntro}
-          className="pointer-events-auto rounded-full border border-champagne-400/45 bg-[#111110]/70 px-4 py-1.5 text-[11px] font-semibold tracking-[0.16em] uppercase text-champagne-100 backdrop-blur-md transition-colors hover:border-champagne-300 hover:bg-[#1c1917] cursor-pointer"
+          className="pointer-events-auto rounded-full border border-champagne-400/45 bg-[#111110]/80 px-4 py-1.5 text-[11px] font-semibold tracking-[0.16em] uppercase text-champagne-100 backdrop-blur-md transition-colors hover:border-champagne-300 hover:bg-[#1c1917] cursor-pointer"
         >
           Skip
         </button>

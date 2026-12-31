@@ -441,6 +441,32 @@ function addCashewHalves(
   }
 }
 
+const photoTexCache = new Map<string, THREE.Texture>();
+const sharedPhotoLoader = new THREE.TextureLoader();
+
+function getDishPhotoTexture(url: string): THREE.Texture {
+  const existing = photoTexCache.get(url);
+  if (existing) return existing;
+  const tex = sharedPhotoLoader.load(url);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  photoTexCache.set(url, tex);
+  return tex;
+}
+
+function applyPlanarTopUvs(geo: THREE.BufferGeometry, radius: number): void {
+  const pos = geo.attributes.position;
+  const uvs = new Float32Array(pos.count * 2);
+  const invD = 1 / Math.max(0.001, radius * 2);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const z = pos.getZ(i);
+    uvs[i * 2] = Math.min(0.99, Math.max(0.01, x * invD + 0.5));
+    uvs[i * 2 + 1] = Math.min(0.99, Math.max(0.01, z * invD + 0.5));
+  }
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+}
+
 function buildRiceDish3D(
   kind: DishVisualKind,
   radius: number,
@@ -450,13 +476,27 @@ function buildRiceDish3D(
   const group = new THREE.Group();
   const rand = seededRand(seed);
   const isBiryani = kind === 'chicken_biryani' || kind === 'mutton_biryani';
-  const moundHeight = radius * (isBiryani ? 0.48 : 0.4);
+  const moundHeight = radius * (isBiryani ? 0.42 : 0.34);
 
-  const moundGeo = createBumpyMoundGeometry(radius * 0.88, moundHeight, seed);
-  const moundMat = new THREE.MeshStandardMaterial({
-    color: isBiryani ? 0xe5b258 : 0xf4e8c8,
-    roughness: 0.72,
-    metalness: 0.02,
+  const photoUrl =
+    kind === 'mutton_biryani'
+      ? '/images/dishes/mutton-biryani.jpg'
+      : kind === 'chicken_biryani'
+        ? '/images/dishes/chicken-biryani.jpg'
+        : '/images/dishes/bagara-rice.jpg';
+  const photoTex = getDishPhotoTexture(photoUrl);
+
+  const moundGeo = createBumpyMoundGeometry(radius * 0.92, moundHeight, seed);
+  applyPlanarTopUvs(moundGeo, radius * 0.92);
+  const moundMat = new THREE.MeshPhysicalMaterial({
+    map: photoTex,
+    bumpMap: photoTex,
+    bumpScale: 0.042,
+    color: 0xffffff,
+    roughness: 0.62,
+    metalness: 0.0,
+    clearcoat: isBiryani ? 0.18 : 0.1,
+    clearcoatRoughness: 0.48,
   });
   const mound = new THREE.Mesh(moundGeo, moundMat);
   mound.position.y = baseY - 0.025;
@@ -464,62 +504,20 @@ function buildRiceDish3D(
   mound.receiveShadow = true;
   group.add(mound);
 
-  // Dense individual basmati grains
-  const grainCount = radius > 0.55 ? 360 : 200;
-  const grainGeo = new THREE.CapsuleGeometry(0.0105, 0.036, 4, 6);
-  const grainMat = new THREE.MeshStandardMaterial({
-    roughness: 0.5,
-    metalness: 0.03,
-  });
-  const grains = new THREE.InstancedMesh(grainGeo, grainMat, grainCount);
-  const dummy = new THREE.Object3D();
-  const color = new THREE.Color();
-
-  const palette = isBiryani
-    ? [0xfefae8, 0xf6c43e, 0xe88918, 0xfde68a, 0xd47108, 0xfffdf5]
-    : [0xfdfbf2, 0xf3e8c6, 0xe7d298, 0xfef3c7];
-
-  for (let i = 0; i < grainCount; i++) {
-    const r = Math.sqrt(rand()) * radius * 0.85;
-    const theta = rand() * Math.PI * 2;
-    const x = Math.cos(theta) * r;
-    const z = Math.sin(theta) * r;
-    const normR = r / (radius * 0.88);
-    const domeY = Math.sqrt(Math.max(0, 1 - normR * normR * 0.9)) * moundHeight;
-
-    dummy.position.set(x, baseY - 0.02 + domeY, z);
-    dummy.rotation.set(
-      (rand() - 0.5) * 1.1,
-      rand() * Math.PI * 2,
-      Math.PI / 2 + (rand() - 0.5) * 0.65
-    );
-    const s = 0.88 + rand() * 0.35;
-    dummy.scale.set(s, s, s);
-    dummy.updateMatrix();
-    grains.setMatrixAt(i, dummy.matrix);
-
-    color.setHex(palette[Math.floor(rand() * palette.length)]);
-    grains.setColorAt(i, color);
-  }
-  grains.instanceMatrix.needsUpdate = true;
-  if (grains.instanceColor) grains.instanceColor.needsUpdate = true;
-  grains.castShadow = true;
-  group.add(grains);
-
-  // Caramelized birista onion strands
+  // Subtle toasted birista onion accents resting gently on the real rice photo
   const onionMat = new THREE.MeshStandardMaterial({
-    color: 0x5c2c0e,
-    roughness: 0.42,
-    metalness: 0.08,
+    color: 0x4f230a,
+    roughness: 0.38,
+    metalness: 0.05,
   });
-  const onionGeo = new THREE.TorusGeometry(0.032, 0.0055, 5, 10, Math.PI * 0.88);
-  const onionCount = isBiryani ? 20 : 10;
+  const onionGeo = new THREE.TorusGeometry(0.028, 0.005, 5, 10, Math.PI * 0.85);
+  const onionCount = isBiryani ? 14 : 6;
   for (let i = 0; i < onionCount; i++) {
     const strand = new THREE.Mesh(onionGeo, onionMat);
-    const r = rand() * radius * 0.66;
+    const r = rand() * radius * 0.56;
     const a = rand() * Math.PI * 2;
-    const domeY = Math.sqrt(Math.max(0, 1 - (r / radius) ** 2)) * moundHeight;
-    strand.position.set(Math.cos(a) * r, baseY + domeY, Math.sin(a) * r);
+    const domeY = Math.sqrt(Math.max(0, 1 - (r / (radius * 0.92)) ** 2)) * moundHeight;
+    strand.position.set(Math.cos(a) * r, baseY - 0.015 + domeY, Math.sin(a) * r);
     strand.rotation.set(rand() * Math.PI, rand() * Math.PI, rand() * Math.PI);
     group.add(strand);
   }
