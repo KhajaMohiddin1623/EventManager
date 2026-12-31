@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import {
+  Box,
   Check,
+  Film,
   Plus,
   RotateCcw,
   Search,
@@ -16,6 +18,7 @@ import { formatCurrency } from '../../lib/formatters';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { BanquetVideoShowcase } from './BanquetVideoShowcase';
+import { FeastShowcase3D } from './FeastShowcase3D';
 
 interface PlateSlotItem {
   recipe: Recipe;
@@ -47,6 +50,7 @@ export function CraftMyPlate3D({
 }) {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [lastSelectedDishId, setLastSelectedDishId] = useState<string | null>(null);
+  const [studioMode, setStudioMode] = useState<'3d' | 'reel'>('3d');
   const [search, setSearch] = useState('');
   const [isDragOver, setIsDragOver] = useState(false);
   const [plateName, setPlateName] = useState('Custom Banquet Plate');
@@ -110,7 +114,7 @@ export function CraftMyPlate3D({
       <div className="xl:col-span-4 space-y-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
         <div className="flex items-center justify-between gap-2">
           <h3 className="font-display text-sm font-bold">Select Dishes</h3>
-          <span className="text-[11px] text-[var(--text-muted)]">Drag onto showcase or tap</span>
+          <span className="text-[11px] text-[var(--text-muted)]">Drag or tap to add</span>
         </div>
 
         <div className="relative">
@@ -178,48 +182,85 @@ export function CraftMyPlate3D({
         </div>
       </div>
 
-      {/* Right: Realistic Cinematic Food Reel & Overhead Royal Platter + Cost Bar */}
+      {/* Right: True Interactive 3D Banquet Studio + Cinema Reel + Cost Bar */}
       <div className="xl:col-span-8 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs text-[var(--text-muted)]">
-            {selectedItems.length > 0
-              ? `Live client showcase synced (${selectedItems.length} ${
-                  selectedItems.length === 1 ? 'dish' : 'dishes'
-                })`
-              : 'Showing signature banquet feast reel — tap dishes on the left to build a live client showcase'}
-          </p>
-          {selectedItems.length > 0 && (
+          <div className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 text-xs">
             <button
               type="button"
-              onClick={() => {
-                setSelectedIds([]);
-                setLastSelectedDishId(null);
-              }}
-              className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] px-2.5 py-1 text-[11px] font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/30 cursor-pointer"
+              onClick={() => setStudioMode('3d')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold transition-all cursor-pointer ${
+                studioMode === '3d'
+                  ? 'bg-[#1c1917] text-[#faf8f4] dark:bg-champagne-400 dark:text-[#111110]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
             >
-              <RotateCcw className="h-3 w-3" />
-              Clear Plate
+              <Box className="h-3.5 w-3.5" />
+              3D Feast
             </button>
-          )}
+            <button
+              type="button"
+              onClick={() => setStudioMode('reel')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold transition-all cursor-pointer ${
+                studioMode === 'reel'
+                  ? 'bg-[#1c1917] text-[#faf8f4] dark:bg-champagne-400 dark:text-[#111110]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              <Film className="h-3.5 w-3.5" />
+              Cinema Reel
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <p className="text-[11px] text-[var(--text-muted)]">
+              {selectedItems.length > 0
+                ? `Live menu synced (${selectedItems.length} ${
+                    selectedItems.length === 1 ? 'dish' : 'dishes'
+                  })`
+                : 'Drag to orbit 3D feast — tap dishes to sync menu'}
+            </p>
+            {selectedItems.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedIds([]);
+                  setLastSelectedDishId(null);
+                }}
+                className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] px-2.5 py-1 text-[11px] font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/30 cursor-pointer"
+              >
+                <RotateCcw className="h-3 w-3" />
+                Clear
+              </button>
+            )}
+          </div>
         </div>
 
-        <BanquetVideoShowcase
-          selectedItems={selectedItems}
-          activeDishId={lastSelectedDishId}
-          guestCount={guestCount}
-          currencySymbol={currencySymbol}
-          currencyCode={currencyCode}
-          isDragOver={isDragOver}
-          onDragOver={(e) => {
-            e.preventDefault();
-            if (!isDragOver) setIsDragOver(true);
-          }}
-          onDragLeave={() => setIsDragOver(false)}
-          onDropRecipeId={(id) => {
-            setIsDragOver(false);
-            addDishById(id);
-          }}
-        />
+        {studioMode === '3d' ? (
+          <FeastShowcase3D
+            menuItems={selectedItems.map((i) => ({ name: i.recipe.name, price: i.price }))}
+            guestCount={guestCount}
+            currencySymbol={currencySymbol}
+          />
+        ) : (
+          <BanquetVideoShowcase
+            selectedItems={selectedItems}
+            activeDishId={lastSelectedDishId}
+            guestCount={guestCount}
+            currencySymbol={currencySymbol}
+            currencyCode={currencyCode}
+            isDragOver={isDragOver}
+            onDragOver={(e) => {
+              e.preventDefault();
+              if (!isDragOver) setIsDragOver(true);
+            }}
+            onDragLeave={() => setIsDragOver(false)}
+            onDropRecipeId={(id) => {
+              setIsDragOver(false);
+              addDishById(id);
+            }}
+          />
+        )}
 
         {/* Clean Plate Summary & Add Button */}
         <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">

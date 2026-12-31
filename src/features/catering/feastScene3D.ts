@@ -21,10 +21,10 @@ export interface FeastStageInfo {
 
 export const DEFAULT_FEAST_MENU: FeastMenuEntry[] = [
   { name: 'Chicken Dum Biryani', price: 220 },
-  { name: 'Spicy Chicken Curry', price: 160 },
-  { name: 'Double Ka Meetha', price: 85 },
-  { name: 'Gulab Jamun', price: 75 },
-  { name: 'Raita', price: 45 },
+  { name: 'Khatta', price: 60 },
+  { name: 'Raita', price: 35 },
+  { name: 'Gongura Pachadi', price: 40 },
+  { name: 'Bread Halwa', price: 85 },
 ];
 
 export const FEAST_STAGES: FeastStageInfo[] = [

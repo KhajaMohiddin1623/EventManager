@@ -12,7 +12,8 @@ interface AiRequestBody {
     | 'generate_recipe'
     | 'suggest_menu'
     | 'draft_payment_reminder'
-    | 'ask_copilot';
+    | 'ask_copilot'
+    | 'generate_dish_image';
   targetLanguage?: string;
   recipeName?: string;
   menuName?: string;
@@ -306,6 +307,69 @@ User Question: ${q}`;
       return new Response(JSON.stringify({ text }), {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
+    }
+
+    if (body.action === 'generate_dish_image') {
+      const dish = (body.recipeName || 'South Indian Banquet Dish').trim();
+      const imageModel = Deno.env.get('GEMINI_IMAGE_MODEL') || 'gemini-nano-banana-2.1';
+      const imagePrompt = `Appetizing photorealistic studio food photograph of "${dish}" in authentic Vijayawada / Coastal Andhra banquet catering style, served on traditional hammered brass or matte ceramic tableware over warm dark walnut wood, natural warm lighting, shallow depth of field, delicate steam if hot, zero text, zero labels, zero watermarks.`;
+
+      const res = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
+        method: 'POST',
+        headers: {
+          'x-goog-api-key': apiKey,
+          'Content-Type': 'application/json',
+          'Api-Revision': '2026-05-20',
+        },
+        body: JSON.stringify({
+          model: imageModel,
+          input: imagePrompt,
+          response_format: {
+            type: 'image',
+            mime_type: 'image/jpeg',
+            aspect_ratio: '4:3',
+            image_size: '1K',
+          },
+        }),
+      });
+
+      if (!res.ok) {
+        const errText = await res.text();
+        throw new Error(`Gemini Image API error (${res.status}): ${errText}`);
+      }
+
+      const data = (await res.json()) as {
+        output_image?: { data?: string; mime_type?: string };
+        steps?: Array<{
+          type?: string;
+          content?: Array<{ type?: string; data?: string; mime_type?: string }>;
+        }>;
+      };
+
+      let base64Data = data.output_image?.data ?? '';
+      let mime = data.output_image?.mime_type || 'image/jpeg';
+
+      if (!base64Data && Array.isArray(data.steps)) {
+        for (const step of data.steps) {
+          if (step.type === 'model_output' && Array.isArray(step.content)) {
+            const imgPart = step.content.find((p) => p.type === 'image' && p.data);
+            if (imgPart?.data) {
+              base64Data = imgPart.data;
+              if (imgPart.mime_type) mime = imgPart.mime_type;
+              break;
+            }
+          }
+        }
+      }
+
+      if (!base64Data) {
+        throw new Error('Gemini did not return an image for this dish.');
+      }
+
+      return new Response(
+        JSON.stringify({ imageDataUrl: `data:${mime};base64,${base64Data}` }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
     }
 
     return new Response(JSON.stringify({ error: 'Unsupported action' }), {

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -8,12 +8,14 @@ import {
   Copy,
   Edit2,
   FileDown,
+  ImagePlus,
   Languages,
   Plus,
   Sparkles,
   Trash2,
   Upload,
   UtensilsCrossed,
+  X,
 } from 'lucide-react';
 import { fetchEvents } from '../../services/api';
 import { addEventService, fetchCatalogItems } from '../../services/catalogService';
@@ -50,6 +52,8 @@ import {
   resolveMenuImage,
   resolveRecipePlatePrice,
 } from '../../lib/visualAssets';
+import { saveDishImage } from '../../lib/dishImageUpload';
+import { generateDishImageWithAi } from '../../services/aiService';
 import { getProperIngredientName } from '../../lib/ingredientNames';
 import {
   COURSE_CATEGORIES,
@@ -114,6 +118,9 @@ export function CateringPage() {
     Array<{ inventory_item_id: string; quantity_per_base: number; unit: InventoryUnit }>
   >([]);
   const [generatingAi, setGeneratingAi] = useState(false);
+  const [generatingDishImage, setGeneratingDishImage] = useState(false);
+  const [uploadingDishImage, setUploadingDishImage] = useState(false);
+  const dishFileInputRef = useRef<HTMLInputElement | null>(null);
   const [savingRecipe, setSavingRecipe] = useState(false);
   const [aiUnmatched, setAiUnmatched] = useState<GeneratedRecipeIngredient[]>([]);
   const [addingMissingKey, setAddingMissingKey] = useState<string | null>(null);
@@ -511,11 +518,70 @@ export function CateringPage() {
     }
   };
 
+  const handleUploadDishImage = async (file: File) => {
+    setUploadingDishImage(true);
+    try {
+      const { url, storage } = await saveDishImage(file, recipeName || 'dish');
+      setRecipeImageUrl(url);
+      pushToast({
+        kind: 'success',
+        title: 'Dish photo uploaded',
+        description:
+          storage === 'bucket'
+            ? 'Saved to your dish-images gallery.'
+            : 'Compressed & attached cleanly to this recipe.',
+      });
+    } catch (err) {
+      pushToast({
+        kind: 'error',
+        title: 'Photo upload failed',
+        description: getErrorMessage(err),
+      });
+    } finally {
+      setUploadingDishImage(false);
+      if (dishFileInputRef.current) dishFileInputRef.current.value = '';
+    }
+  };
+
+  const handleGenerateDishImage = async () => {
+    if (!recipeName.trim()) {
+      pushToast({
+        kind: 'info',
+        title: 'Enter a dish name first',
+        description: 'Type the dish name so AI knows what photo to generate.',
+      });
+      return;
+    }
+    setGeneratingDishImage(true);
+    try {
+      const rawDataUrl = await generateDishImageWithAi(recipeName.trim());
+      const { url } = await saveDishImage(rawDataUrl, recipeName.trim());
+      setRecipeImageUrl(url);
+      pushToast({
+        kind: 'success',
+        title: `AI photo ready for "${recipeName.trim()}"`,
+        description: 'Preview updated above — click Save Recipe to keep it.',
+      });
+    } catch (err) {
+      const fallback = resolveDishImage(recipeName.trim());
+      setRecipeImageUrl(fallback);
+      pushToast({
+        kind: 'info',
+        title: 'Applied matched studio photo',
+        description: `AI image generation unavailable (${getErrorMessage(err)}). Matched a real food photo instead.`,
+      });
+    } finally {
+      setGeneratingDishImage(false);
+    }
+  };
+
   const handleSaveRecipe = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanIngs = recipeIngs.filter(
       (i) => i.inventory_item_id && Number(i.quantity_per_base) > 0
     );
+    const finalImageUrl =
+      recipeImageUrl.trim() || resolveDishImage(recipeName.trim());
     setSavingRecipe(true);
     try {
       if (editingRecipe) {
@@ -526,7 +592,7 @@ export function CateringPage() {
           base_servings: Math.max(1, baseServings || 10),
           yield_factor: yieldFactor > 0 ? yieldFactor : 1,
           prep_notes: prepNotes,
-          image_url: recipeImageUrl,
+          image_url: finalImageUrl,
           per_plate_price: Math.max(0, recipePlatePrice || 0),
           ingredients: cleanIngs,
         });
@@ -537,7 +603,7 @@ export function CateringPage() {
           base_servings: Math.max(1, baseServings || 10),
           yield_factor: yieldFactor > 0 ? yieldFactor : 1,
           prep_notes: prepNotes,
-          image_url: recipeImageUrl,
+          image_url: finalImageUrl,
           per_plate_price: Math.max(0, recipePlatePrice || 0),
           ingredients: cleanIngs,
         });
@@ -1199,12 +1265,74 @@ export function CateringPage() {
               value={recipePlatePrice}
               onChange={(e) => setRecipePlatePrice(Number(e.target.value))}
             />
-            <Input
-              label="Dish Image URL (Optional)"
-              placeholder="/images/dishes/chicken-biryani.jpg"
-              value={recipeImageUrl}
-              onChange={(e) => setRecipeImageUrl(e.target.value)}
-            />
+          </div>
+
+          {/* Dish Photo: Live Preview + AI Generate + Upload + Optional URL */}
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/45 p-3">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+              <div className="relative h-20 w-28 shrink-0 overflow-hidden rounded-xl border border-champagne-400/35 bg-stone-900">
+                <img
+                  src={resolveDishImage(recipeName || 'dish', recipeImageUrl || null)}
+                  alt={recipeName || 'Dish preview'}
+                  className="h-full w-full object-cover"
+                  onError={(e) => {
+                    e.currentTarget.src = '/images/dishes/chicken-biryani.jpg';
+                  }}
+                />
+                {recipeImageUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setRecipeImageUrl('')}
+                    className="absolute right-1 top-1 rounded-full bg-black/70 p-0.5 text-white hover:bg-rose-600 cursor-pointer"
+                    aria-label="Clear custom photo"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
+
+              <div className="min-w-0 flex-1 space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    ref={dishFileInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) void handleUploadDishImage(file);
+                    }}
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    loading={generatingDishImage}
+                    icon={<Sparkles className="h-3.5 w-3.5" />}
+                    onClick={() => void handleGenerateDishImage()}
+                  >
+                    AI Generate Photo
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    loading={uploadingDishImage}
+                    icon={<ImagePlus className="h-3.5 w-3.5" />}
+                    onClick={() => dishFileInputRef.current?.click()}
+                  >
+                    Upload Photo
+                  </Button>
+                </div>
+                <input
+                  type="text"
+                  placeholder="Or paste photo URL (auto-assigned from dish name if left blank)"
+                  value={recipeImageUrl}
+                  onChange={(e) => setRecipeImageUrl(e.target.value)}
+                  className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-[11px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-champagne-500 focus:outline-none"
+                />
+              </div>
+            </div>
           </div>
 
           {/* Live Inventory-Backed AI Ingredient Recommendations */}

@@ -114,3 +114,31 @@ export async function invokeAiAssistant(body: {
   }
   return rawText;
 }
+
+export async function generateDishImageWithAi(dishName: string): Promise<string> {
+  const sb = getSupabaseClient();
+  const { data, error } = await sb.functions.invoke('ai-assistant', {
+    body: {
+      action: 'generate_dish_image',
+      recipeName: dishName.trim(),
+    },
+  });
+  if (error) {
+    let detailedMessage = error.message || 'Image generation unavailable.';
+    const ctx = (error as { context?: Response }).context;
+    if (ctx && typeof ctx.clone === 'function') {
+      try {
+        const errJson = (await ctx.clone().json()) as { error?: string; message?: string };
+        if (errJson?.error) detailedMessage = errJson.error;
+        else if (errJson?.message) detailedMessage = errJson.message;
+      } catch {
+        // Keep original message
+      }
+    }
+    throw new Error(detailedMessage);
+  }
+  const payload = data as { imageDataUrl?: string; error?: string } | null;
+  if (payload?.error) throw new Error(payload.error);
+  if (!payload?.imageDataUrl) throw new Error('No image returned from AI.');
+  return payload.imageDataUrl;
+}

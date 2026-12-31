@@ -91,7 +91,6 @@ export function BanquetVideoShowcase({
   onDragLeave?: () => void;
   onDropRecipeId?: (id: string) => void;
 }) {
-  const [viewMode, setViewMode] = useState<'reel' | 'platter'>('reel');
   const [playing, setPlaying] = useState(true);
   const [index, setIndex] = useState(0);
   const [progress, setProgress] = useState(0);
@@ -129,7 +128,7 @@ export function BanquetVideoShowcase({
 
   // Smooth auto-play video reel timer with live progress bar
   useEffect(() => {
-    if (viewMode !== 'reel' || !playing || slides.length <= 1) return;
+    if (!playing || slides.length <= 1) return;
     const tickMs = 50;
     const timer = window.setInterval(() => {
       setProgress((prev) => {
@@ -142,7 +141,7 @@ export function BanquetVideoShowcase({
       });
     }, tickMs);
     return () => window.clearInterval(timer);
-  }, [viewMode, playing, slides.length]);
+  }, [playing, slides.length]);
 
   const handleNext = () => {
     setIndex((i) => (i + 1) % slides.length);
@@ -168,48 +167,16 @@ export function BanquetVideoShowcase({
           : 'border-champagne-400/25'
       }`}
     >
-      {/* Top Overlay Bar: Course Pill + Mode Toggle (wraps safely on narrow phones) */}
-      <div className="absolute inset-x-3 top-3 z-30 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
-        {viewMode === 'reel' ? (
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-champagne-400/35 bg-[#111110]/72 px-2.5 sm:px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-champagne-200 backdrop-blur-md">
-            <Sparkles className="h-3 w-3 text-champagne-300 shrink-0" />
-            <span>
-              {selectedItems.length > 0 ? 'Live Client Menu' : 'Signature Feast Film'}
-            </span>
-          </div>
-        ) : (
-          <div />
-        )}
-
-        <div className="pointer-events-auto flex items-center gap-1 rounded-xl border border-champagne-400/30 bg-[#111110]/78 p-1 backdrop-blur-md ml-auto">
-          <button
-            type="button"
-            onClick={() => setViewMode('reel')}
-            className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-all cursor-pointer ${
-              viewMode === 'reel'
-                ? 'bg-champagne-400 text-[#111110]'
-                : 'text-champagne-100 hover:bg-white/10'
-            }`}
-          >
-            Cinema Reel
-          </button>
-          <button
-            type="button"
-            onClick={() => setViewMode('platter')}
-            className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-all cursor-pointer ${
-              viewMode === 'platter'
-                ? 'bg-champagne-400 text-[#111110]'
-                : 'text-champagne-100 hover:bg-white/10'
-            }`}
-          >
-            Royal Platter
-          </button>
-        </div>
+      {/* Top Course Pill */}
+      <div className="pointer-events-none absolute left-3 top-3 z-30 inline-flex items-center gap-1.5 rounded-full border border-champagne-400/35 bg-[#111110]/72 px-2.5 sm:px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-champagne-200 backdrop-blur-md">
+        <Sparkles className="h-3 w-3 text-champagne-300 shrink-0" />
+        <span>
+          {selectedItems.length > 0 ? 'Live Client Menu' : 'Signature Feast Film'}
+        </span>
       </div>
 
-      {/* MODE 1: Realistic Video-Style Cinema Reel */}
-      {viewMode === 'reel' ? (
-        <div className="relative h-[340px] sm:h-[440px] lg:h-[500px] w-full overflow-hidden bg-[#0e0b09]">
+      {/* Realistic Video-Style Cinema Reel */}
+      <div className="relative h-[340px] sm:h-[440px] lg:h-[500px] w-full overflow-hidden bg-[#0e0b09]">
           {slides.map((slide, idx) => {
             const isCurrent = idx === safeIndex;
             const kbClass = `me-kb-${idx % 4}`;
@@ -355,94 +322,7 @@ export function BanquetVideoShowcase({
               style={{ width: `${progress}%` }}
             />
           </div>
-        </div>
-      ) : (
-        /* MODE 2: Real-Photo Overhead Luxury Royal Thali Platter */
-        <div
-          className="relative flex min-h-[360px] sm:min-h-[440px] lg:min-h-[500px] items-center justify-center overflow-hidden p-5 sm:p-8"
-          style={{
-            background:
-              'radial-gradient(circle at 50% 45%, #2a1d14 0%, #15100c 58%, #0b0908 100%)',
-          }}
-        >
-          {/* Decorative Brass Royal Thali Charger */}
-          <div
-            className="relative flex w-full max-w-[540px] aspect-square flex-col items-center justify-center rounded-full p-6 sm:p-9"
-            style={{
-              background:
-                'radial-gradient(circle at 38% 34%, #fdfbf6 0%, #f2ece0 68%, #d7c9b0 100%)',
-              boxShadow:
-                '0 32px 80px rgba(0,0,0,0.72), 0 0 0 10px #a8894b, 0 0 0 13px #6b5324, inset 0 4px 18px rgba(0,0,0,0.16)',
-            }}
-          >
-            <div className="pointer-events-none absolute inset-4 rounded-full border border-champagne-500/45" />
-
-            {selectedItems.length === 0 ? (
-              <div className="text-center space-y-2 px-4">
-                <p className="font-editorial text-xl sm:text-2xl font-semibold text-[#1c1917]">
-                  Royal Banquet Platter
-                </p>
-                <p className="text-xs text-[#6d6558]">
-                  Tap or drag real dishes from the left panel onto this plate.
-                </p>
-              </div>
-            ) : (
-              <div
-                className={`relative z-10 grid w-full place-items-center gap-3 sm:gap-4 ${
-                  selectedItems.length === 1
-                    ? 'grid-cols-1'
-                    : selectedItems.length <= 4
-                      ? 'grid-cols-2'
-                      : 'grid-cols-3'
-                }`}
-              >
-                {selectedItems.map(({ recipe, price }, i) => {
-                  const isHero = i === 0 && selectedItems.length <= 3;
-                  return (
-                    <div
-                      key={recipe.id}
-                      className={`group flex flex-col items-center text-center animate-me-platter-pop ${
-                        isHero && selectedItems.length === 3 ? 'col-span-2' : ''
-                      }`}
-                      style={{ animationDelay: `${i * 60}ms` }}
-                    >
-                      <div
-                        className={`relative overflow-hidden rounded-full transition-transform duration-300 group-hover:scale-105 ${
-                          selectedItems.length === 1
-                            ? 'h-48 w-48 sm:h-64 sm:w-64'
-                            : selectedItems.length <= 4
-                              ? 'h-28 w-28 sm:h-36 sm:w-36'
-                              : 'h-20 w-20 sm:h-28 sm:w-28'
-                        }`}
-                        style={{
-                          boxShadow:
-                            '0 12px 26px rgba(0,0,0,0.34), 0 0 0 4px #b89451, 0 0 0 6px #5d461d',
-                        }}
-                      >
-                        <img
-                          src={resolveDishImage(recipe.name, recipe.image_url)}
-                          alt={recipe.name}
-                          className="h-full w-full object-cover"
-                          onError={(e) => {
-                            e.currentTarget.src = '/images/dishes/chicken-biryani.jpg';
-                          }}
-                        />
-                        <div className="pointer-events-none absolute inset-0 rounded-full ring-1 ring-inset ring-white/30" />
-                      </div>
-                      <p className="mt-2 max-w-[120px] truncate rounded-full bg-[#1c1917]/90 px-2.5 py-0.5 text-[10px] font-semibold text-champagne-100 shadow-sm">
-                        {recipe.name}
-                      </p>
-                      <p className="font-mono-num text-[10px] font-bold text-champagne-800">
-                        {formatCurrency(price, currencySymbol, currencyCode)}
-                      </p>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+      </div>
 
       {/* Subtle Drag Hint */}
       {isDragOver && (
