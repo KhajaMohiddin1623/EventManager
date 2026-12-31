@@ -21,12 +21,14 @@ import {
   attachMenuToEvent,
   createMenuWithDishes,
   createRecipeWithIngredients,
+  fetchInventoryCategories,
   fetchInventoryItems,
   fetchMenus,
   fetchRecipes,
   importRecipesFromJson,
   updateMenuWithDishes,
   updateRecipeWithIngredients,
+  upsertInventoryItem,
   type RawJsonRecipeImport,
 } from '../../services/cateringInventoryService';
 import type { InventoryUnit, Menu, Recipe } from '../../types/database';
@@ -55,7 +57,9 @@ import {
   matchGeneratedIngredientsToInventory,
   normalizeCourseCategory,
   recommendInventoryIngredientsForDish,
+  stripIngredientUnitSuffix,
   suggestMenuWithAi,
+  type GeneratedRecipeIngredient,
   type InventoryIngredientRecommendation,
 } from '../../lib/recipeGenerator';
 import { IngredientSearchPicker } from './IngredientSearchPicker';
@@ -111,7 +115,8 @@ export function CateringPage() {
   >([]);
   const [generatingAi, setGeneratingAi] = useState(false);
   const [savingRecipe, setSavingRecipe] = useState(false);
-  const [aiUnmatched, setAiUnmatched] = useState<string[]>([]);
+  const [aiUnmatched, setAiUnmatched] = useState<GeneratedRecipeIngredient[]>([]);
+  const [addingMissingKey, setAddingMissingKey] = useState<string | null>(null);
 
   // JSON Import Modal
   const [importModalOpen, setImportModalOpen] = useState(false);
@@ -139,6 +144,10 @@ export function CateringPage() {
   const { data: inventoryItems = [] } = useQuery({
     queryKey: ['inventory_items'],
     queryFn: fetchInventoryItems,
+  });
+  const { data: inventoryCategories = [] } = useQuery({
+    queryKey: ['inventory_categories'],
+    queryFn: fetchInventoryCategories,
   });
   const { data: events = [] } = useQuery({
     queryKey: ['events', 'assignable'],
@@ -312,7 +321,7 @@ export function CateringPage() {
           ? recipes.filter((r) => r.id !== editingRecipe.id)
           : recipes,
       });
-      const { matched, unmatchedNames } = matchGeneratedIngredientsToInventory(
+      const { matched, unmatchedItems } = matchGeneratedIngredientsToInventory(
         draft.ingredients,
         inventoryItems
       );
@@ -329,7 +338,7 @@ export function CateringPage() {
       if (recipePlatePrice === 0 || !editingRecipe) {
         setRecipePlatePrice(draft.suggestedPrice);
       }
-      setAiUnmatched(unmatchedNames);
+      setAiUnmatched(unmatchedItems);
       pushToast({
         kind: 'success',
         title:
@@ -338,8 +347,8 @@ export function CateringPage() {
             : `Smart match found ${matched.length} ingredient(s) in your stock`,
         description:
           spellingNote +
-          (unmatchedNames.length > 0
-            ? `${unmatchedNames.length} extra item(s) not in inventory yet — listed below.`
+          (unmatchedItems.length > 0
+            ? `${unmatchedItems.length} new item(s) ready below to add permanently to your inventory.`
             : 'Course, spelling, and quantities updated — review before saving.'),
       });
     } catch (err) {
@@ -350,6 +359,152 @@ export function CateringPage() {
       });
     } finally {
       setGeneratingAi(false);
+    }
+  };
+
+  const pickInventoryCategoryId = (name: string): string => {
+    const n = name.toLowerCase();
+    const findCat = (kws: string[]) =>
+      inventoryCategories.find((c) => kws.some((kw) => c.name.toLowerCase().includes(kw)))?.id;
+
+    if (/(paneer|milk|cream|butter|cheese|curd|yogurt|ghee|khoya|mawa)/.test(n)) {
+      const hit = findCat(['dairy', 'milk']);
+      if (hit) return hit;
+    }
+    if (/(chicken|mutton|fish|prawn|egg|meat|lamb|beef)/.test(n)) {
+      const hit = findCat(['meat', 'poultry', 'non-veg', 'protein', 'fish']);
+      if (hit) return hit;
+    }
+    if (/(capsicum|onion|tomato|potato|chilli|ginger|garlic|coriander|mint|leaf|leaves|carrot|beans|pea|gourd|brinjal|veg|mushroom|lemon|spinach|palak|cabbage|cauliflower|gobi)/.test(n)) {
+      const hit = findCat(['veg', 'produce', 'fresh', 'herb']);
+      if (hit) return hit;
+    }
+    if (/(masala|powder|spice|salt|cardamom|clove|cinnamon|jeera|cumin|turmeric|pepper|seed|anise|methi)/.test(n)) {
+      const hit = findCat(['spice', 'masala', 'kirana', 'dry', 'grocery']);
+      if (hit) return hit;
+    }
+    return inventoryCategories[0]?.id ?? inventoryItems[0]?.category_id ?? '';
+  };
+
+  const handleAddMissingToInventory = async (missing: GeneratedRecipeIngredient) => {
+    const cleanName = stripIngredientUnitSuffix(missing.name);
+    if (!cleanName) return;
+    setAddingMissingKey(cleanName);
+    try {
+      const existing = inventoryItems.find(
+        (i) => getProperIngredientName(i.name).toLowerCase() === cleanName.toLowerCase()
+      );
+      let savedItem = existing;
+      if (!savedItem) {
+        const category_id = pickInventoryCategoryId(cleanName);
+        if (!category_id) {
+          throw new Error('Create at least one inventory category first.');
+        }
+        savedItem = await upsertInventoryItem({
+          category_id,
+          name: cleanName,
+          default_unit: missing.unit,
+          min_stock_threshold: 1,
+          unit_cost: 0,
+          initial_stock: 0,
+          notes: 'Added from Recipe AI suggestion',
+        });
+        await queryClient.refetchQueries({ queryKey: ['inventory_items'] });
+      }
+
+      setRecipeIngs((prev) =>
+        prev.some((row) => row.inventory_item_id === savedItem!.id)
+          ? prev
+          : [
+              ...prev,
+              {
+                inventory_item_id: savedItem!.id,
+                quantity_per_base: missing.quantity,
+                unit: missing.unit,
+              },
+            ]
+      );
+      setAiUnmatched((prev) => prev.filter((item) => item.name !== missing.name));
+      pushToast({
+        kind: 'success',
+        title: existing
+          ? `Added "${cleanName}" to recipe`
+          : `Saved "${cleanName}" to your inventory`,
+        description: existing
+          ? 'Already existed in your inventory list.'
+          : 'Now permanently available in your inventory for all future dishes.',
+      });
+    } catch (err) {
+      pushToast({
+        kind: 'error',
+        title: `Could not add "${cleanName}"`,
+        description: getErrorMessage(err),
+      });
+    } finally {
+      setAddingMissingKey(null);
+    }
+  };
+
+  const handleAddAllMissingToInventory = async () => {
+    if (aiUnmatched.length === 0) return;
+    setAddingMissingKey('__all__');
+    try {
+      const addedRows: Array<{
+        inventory_item_id: string;
+        quantity_per_base: number;
+        unit: InventoryUnit;
+      }> = [];
+      let createdCount = 0;
+
+      for (const missing of aiUnmatched) {
+        const cleanName = stripIngredientUnitSuffix(missing.name);
+        if (!cleanName) continue;
+        const existing = inventoryItems.find(
+          (i) => getProperIngredientName(i.name).toLowerCase() === cleanName.toLowerCase()
+        );
+        let savedItem = existing;
+        if (!savedItem) {
+          const category_id = pickInventoryCategoryId(cleanName);
+          if (!category_id) {
+            throw new Error('Create at least one inventory category first.');
+          }
+          savedItem = await upsertInventoryItem({
+            category_id,
+            name: cleanName,
+            default_unit: missing.unit,
+            min_stock_threshold: 1,
+            unit_cost: 0,
+            initial_stock: 0,
+            notes: 'Added from Recipe AI suggestion',
+          });
+          createdCount += 1;
+        }
+        addedRows.push({
+          inventory_item_id: savedItem.id,
+          quantity_per_base: missing.quantity,
+          unit: missing.unit,
+        });
+      }
+
+      await queryClient.refetchQueries({ queryKey: ['inventory_items'] });
+      setRecipeIngs((prev) => {
+        const seen = new Set(prev.map((r) => r.inventory_item_id));
+        return [...prev, ...addedRows.filter((r) => !seen.has(r.inventory_item_id))];
+      });
+      setAiUnmatched([]);
+      pushToast({
+        kind: 'success',
+        title: `Saved ${createdCount} new item(s) to your inventory`,
+        description: 'All added to this recipe and saved permanently for future dishes.',
+      });
+    } catch (err) {
+      pushToast({
+        kind: 'error',
+        title: 'Could not add all items',
+        description: getErrorMessage(err),
+      });
+    } finally {
+      setAddingMissingKey(null);
     }
   };
 
@@ -1233,9 +1388,49 @@ export function CateringPage() {
             ))}
 
             {aiUnmatched.length > 0 && (
-              <div className="rounded-lg border border-champagne-200 dark:border-champagne-900/50 bg-champagne-50/70 dark:bg-champagne-950/30 p-2.5 text-[11px] text-champagne-800 dark:text-champagne-200">
-                <strong>Additional suggested items (not in inventory yet):</strong>{' '}
-                {aiUnmatched.join(', ')}
+              <div className="rounded-xl border border-champagne-300/80 dark:border-champagne-800/70 bg-champagne-50/75 dark:bg-champagne-950/30 p-3 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-semibold text-champagne-900 dark:text-champagne-200">
+                      Not in your inventory yet ({aiUnmatched.length})
+                    </p>
+                    <p className="text-[10px] text-champagne-700/90 dark:text-champagne-300/80">
+                      Tap any item to save it permanently to your inventory list &amp; add it to this recipe.
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    loading={addingMissingKey === '__all__'}
+                    disabled={addingMissingKey !== null}
+                    onClick={() => void handleAddAllMissingToInventory()}
+                  >
+                    + Add All to Inventory
+                  </Button>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  {aiUnmatched.map((item) => {
+                    const isBusy = addingMissingKey === item.name || addingMissingKey === '__all__';
+                    return (
+                      <button
+                        key={item.name}
+                        type="button"
+                        disabled={addingMissingKey !== null}
+                        onClick={() => void handleAddMissingToInventory(item)}
+                        className="inline-flex items-center gap-1 rounded-full border border-champagne-400/70 bg-white dark:bg-[#191612] px-2.5 py-1 text-[11px] font-medium text-[var(--text-primary)] hover:border-champagne-600 hover:bg-champagne-100/80 dark:hover:bg-champagne-900/40 disabled:opacity-50 transition-all cursor-pointer"
+                      >
+                        <Plus className="h-3 w-3 shrink-0 text-champagne-600 dark:text-champagne-400" />
+                        <span>{item.name}</span>
+                        <span className="font-mono-num text-[10px] text-[var(--text-muted)]">
+                          {item.quantity} {item.unit}
+                        </span>
+                        {isBusy && <span className="text-[10px] text-champagne-600">...</span>}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             )}
           </div>

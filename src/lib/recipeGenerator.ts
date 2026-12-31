@@ -701,11 +701,23 @@ function matchesKeyword(text: string, kw: string): boolean {
   return text.includes(kw);
 }
 
+/**
+ * Strips trailing unit suffixes accidentally echoed by AI
+ * (e.g. "Red Chilli Powder (kg)" -> "Red Chilli Powder",
+ * "Dried Fenugreek Leaves (Kasuri Methi) (kg)" -> "Dried Fenugreek Leaves (Kasuri Methi)").
+ */
+export function stripIngredientUnitSuffix(raw: string): string {
+  return raw
+    .trim()
+    .replace(/(?:\s*\(\s*(?:kg|kgs|g|gm|gms|grams|l|lt|ltr|litre|liter|ml|pcs|pc|pkt|packet|box|tin|can|set)\s*\))+$/i, '')
+    .trim();
+}
+
 function findMatchingInventoryItem(
   spec: { name: string; aliases?: string[] },
   inventory: InventoryItem[]
 ): InventoryItem | undefined {
-  const targets = [spec.name, ...(spec.aliases ?? [])]
+  const targets = [stripIngredientUnitSuffix(spec.name), ...(spec.aliases ?? [])]
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean);
 
@@ -981,7 +993,7 @@ export async function generateRecipeDraft(params: {
             .map((i) => {
               const unit = sanitizeUnit(String(i.unit || 'g'));
               return {
-                name: String(i.name).trim(),
+                name: stripIngredientUnitSuffix(String(i.name)),
                 quantity: roundQty(Number(i.quantity), unit),
                 unit,
               };
@@ -1024,13 +1036,18 @@ export function matchGeneratedIngredientsToInventory(
 ): {
   matched: Array<{ inventory_item_id: string; quantity_per_base: number; unit: InventoryUnit }>;
   unmatchedNames: string[];
+  unmatchedItems: GeneratedRecipeIngredient[];
 } {
   const matched: Array<{ inventory_item_id: string; quantity_per_base: number; unit: InventoryUnit }> = [];
   const unmatchedNames: string[] = [];
+  const unmatchedItems: GeneratedRecipeIngredient[] = [];
   const usedIds = new Set<string>();
+  const seenMissing = new Set<string>();
 
   for (const ing of generated) {
-    const found = findMatchingInventoryItem({ name: ing.name }, inventory);
+    const cleanName = stripIngredientUnitSuffix(ing.name);
+    if (!cleanName) continue;
+    const found = findMatchingInventoryItem({ name: cleanName }, inventory);
     if (found && !usedIds.has(found.id)) {
       usedIds.add(found.id);
       matched.push({
@@ -1039,11 +1056,20 @@ export function matchGeneratedIngredientsToInventory(
         unit: ing.unit,
       });
     } else if (!found) {
-      unmatchedNames.push(`${ing.name} (${ing.quantity} ${ing.unit})`);
+      const missKey = cleanName.toLowerCase();
+      if (!seenMissing.has(missKey)) {
+        seenMissing.add(missKey);
+        unmatchedNames.push(`${cleanName} (${ing.quantity} ${ing.unit})`);
+        unmatchedItems.push({
+          name: cleanName,
+          quantity: ing.quantity,
+          unit: ing.unit,
+        });
+      }
     }
   }
 
-  return { matched, unmatchedNames };
+  return { matched, unmatchedNames, unmatchedItems };
 }
 
 /**

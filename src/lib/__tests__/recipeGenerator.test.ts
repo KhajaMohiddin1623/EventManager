@@ -4,6 +4,7 @@ import {
   matchGeneratedIngredientsToInventory,
   normalizeCourseCategory,
   recommendInventoryIngredientsForDish,
+  stripIngredientUnitSuffix,
   suggestDishSpelling,
 } from '../recipeGenerator';
 
@@ -236,5 +237,27 @@ describe('recommendInventoryIngredientsForDish', () => {
     expect(normalizeCourseCategory('Biryani & Rice')).toBe('Rice & Biryani');
     expect(normalizeCourseCategory('Roti')).toBe('Breads');
     expect(normalizeCourseCategory('Starter')).toBe('Starter');
+  });
+
+  it('strips trailing AI unit suffixes so existing items match cleanly and returns structured missing items', () => {
+    expect(stripIngredientUnitSuffix('Red Chilli Powder (kg)')).toBe('Red Chilli Powder');
+    expect(
+      stripIngredientUnitSuffix('Dried Fenugreek Leaves (Kasuri Methi) (kg)')
+    ).toBe('Dried Fenugreek Leaves (Kasuri Methi)');
+
+    const res = matchGeneratedIngredientsToInventory(
+      [
+        { name: 'Red Chilli Powder (kg)', quantity: 1, unit: 'kg' },
+        { name: 'Table Salt (kg)', quantity: 0.8, unit: 'kg' },
+        { name: 'Paneer', quantity: 27, unit: 'kg' },
+        { name: 'Capsicum', quantity: 5, unit: 'kg' },
+      ],
+      SAMPLE_INVENTORY
+    );
+    expect(res.matched.map((m) => m.inventory_item_id)).toEqual(['i-chilli', 'i-salt']);
+    expect(res.unmatchedItems).toEqual([
+      { name: 'Paneer', quantity: 27, unit: 'kg' },
+      { name: 'Capsicum', quantity: 5, unit: 'kg' },
+    ]);
   });
 });
