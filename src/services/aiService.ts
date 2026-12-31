@@ -101,8 +101,7 @@ export async function invokeAiAssistant(body: {
   if (
     body.action === 'draft_payment_reminder' ||
     body.action === 'draft_presentation_copy' ||
-    body.action === 'translate_recipe' ||
-    body.action === 'ask_copilot'
+    body.action === 'translate_recipe'
   ) {
     return rawText
       .replace(/^#{1,6}\s*/gm, '')

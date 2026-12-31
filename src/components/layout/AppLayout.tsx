@@ -24,6 +24,7 @@ import { LanguageSwitcher } from '../shared/LanguageSwitcher';
 import { TopFetchProgressBar } from '../ui/Loading';
 import { Button } from '../ui/Button';
 import { QuickBookingModal } from '../../features/events/QuickBookingModal';
+import { MoinAssistantWidget } from '../shared/MoinAssistantWidget';
 
 export function AppLayout({ children }: { children: ReactNode }) {
   const { profile, settings, signOut, hasPermission, isOwner } = useAuth();
@@ -380,6 +381,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
       </div>
 
       <QuickBookingModal open={quickBookingOpen} onClose={() => setQuickBookingOpen(false)} />
+      <MoinAssistantWidget />
     </div>
   );
 }
