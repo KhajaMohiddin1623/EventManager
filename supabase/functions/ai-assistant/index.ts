@@ -55,6 +55,7 @@ interface AiRequestBody {
 }
 
 async function callGemini(prompt: string, apiKey: string): Promise<string> {
+  const model = Deno.env.get('GEMINI_MODEL') || 'gemini-3.6-flash';
   const res = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
     method: 'POST',
     headers: {
@@ -63,7 +64,7 @@ async function callGemini(prompt: string, apiKey: string): Promise<string> {
       'Api-Revision': '2026-05-20',
     },
     body: JSON.stringify({
-      model: 'gemini-3.6-flash',
+      model,
       input: prompt,
     }),
   });
@@ -73,12 +74,45 @@ async function callGemini(prompt: string, apiKey: string): Promise<string> {
     throw new Error(`Gemini API error (${res.status}): ${errText}`);
   }
 
-  const data = await res.json();
+  const data = (await res.json()) as {
+    output_text?: string;
+    steps?: Array<{
+      type?: string;
+      content?: Array<{ type?: string; text?: string }>;
+    }>;
+    outputs?: Array<{ type?: string; text?: string }>;
+  };
+
+  if (typeof data.output_text === 'string' && data.output_text.trim()) {
+    return data.output_text.trim();
+  }
+
+  // Current Interactions API (Api-Revision: 2026-05-20) returns timeline steps
+  const steps = Array.isArray(data?.steps) ? data.steps : [];
+  const stepTexts: string[] = [];
+  for (const step of steps) {
+    if (step.type === 'model_output' && Array.isArray(step.content)) {
+      for (const part of step.content) {
+        if (part.type === 'text' && typeof part.text === 'string') {
+          stepTexts.push(part.text);
+        }
+      }
+    }
+  }
+  if (stepTexts.length > 0) {
+    return stepTexts.join('\n').trim();
+  }
+
+  // Fallback if an older outputs array is returned
   const outputs = Array.isArray(data?.outputs) ? data.outputs : [];
   const textParts = outputs
-    .filter((o: { type?: string; text?: string }) => o.type === 'text' && typeof o.text === 'string')
-    .map((o: { text: string }) => o.text);
-  return textParts.join('\n').trim() || JSON.stringify(data);
+    .filter((o) => o.type === 'text' && typeof o.text === 'string')
+    .map((o) => o.text as string);
+  if (textParts.length > 0) {
+    return textParts.join('\n').trim();
+  }
+
+  return JSON.stringify(data);
 }
 
 Deno.serve(async (req: Request) => {

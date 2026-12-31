@@ -77,7 +77,23 @@ export async function invokeAiAssistant(body: {
   const sb = getSupabaseClient();
   const { data, error } = await sb.functions.invoke('ai-assistant', { body });
   if (error) {
-    throw new Error(error.message || 'AI Assistant Edge Function unavailable.');
+    let detailedMessage = error.message || 'AI Assistant Edge Function unavailable.';
+    const ctx = (error as { context?: Response }).context;
+    if (ctx && typeof ctx.clone === 'function') {
+      try {
+        const errJson = (await ctx.clone().json()) as { error?: string; message?: string };
+        if (errJson?.error) detailedMessage = errJson.error;
+        else if (errJson?.message) detailedMessage = errJson.message;
+      } catch {
+        try {
+          const errText = await ctx.clone().text();
+          if (errText) detailedMessage = errText.slice(0, 240);
+        } catch {
+          // Keep original error message
+        }
+      }
+    }
+    throw new Error(detailedMessage);
   }
   const payload = data as { text?: string; error?: string } | null;
   if (payload?.error) throw new Error(payload.error);
