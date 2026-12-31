@@ -18,7 +18,6 @@ export function CalendarPage() {
   const [cateringFilter, setCateringFilter] = useState<CateringMode | 'all'>('all');
   const [paymentFilter, setPaymentFilter] = useState<PaymentStatus | 'all'>('all');
   const [venueFilter, setVenueFilter] = useState('');
-  const [quickBookDate, setQuickBookDate] = useState<string | undefined>(undefined);
   const [quickBookOpen, setQuickBookOpen] = useState(false);
 
   const { data: events = [], isLoading } = useQuery({
@@ -57,12 +56,6 @@ export function CalendarPage() {
     });
   }, [events, search, statusFilter, eventTypeFilter, cateringFilter, paymentFilter, venueFilter]);
 
-  const handleQuickBookDate = (dateStr: string) => {
-    if (!hasPermission('can_create_bookings')) return;
-    setQuickBookDate(dateStr);
-    setQuickBookOpen(true);
-  };
-
   return (
     <div className="space-y-5">
       {/* Filter Bar */}
@@ -81,10 +74,7 @@ export function CalendarPage() {
             {hasPermission('can_create_bookings') && (
               <Button
                 icon={<Plus className="h-4 w-4" />}
-                onClick={() => {
-                  setQuickBookDate(undefined);
-                  setQuickBookOpen(true);
-                }}
+                onClick={() => setQuickBookOpen(true)}
               >
                 New Booking
               </Button>
@@ -157,16 +147,12 @@ export function CalendarPage() {
           </CardContent>
         </Card>
       ) : (
-        <EventCalendar
-          events={filteredEvents}
-          onQuickBookDate={hasPermission('can_create_bookings') ? handleQuickBookDate : undefined}
-        />
+        <EventCalendar events={filteredEvents} />
       )}
 
       <QuickBookingModal
         open={quickBookOpen}
         onClose={() => setQuickBookOpen(false)}
-        defaultDate={quickBookDate}
       />
     </div>
   );

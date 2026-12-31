@@ -20,7 +20,6 @@ export function DashboardPage() {
   const { t } = useLanguage();
   const [todayStr] = useState(() => format(new Date(), 'yyyy-MM-dd'));
   const [quickBookOpen, setQuickBookOpen] = useState(false);
-  const [quickBookDate, setQuickBookDate] = useState<string | undefined>(undefined);
 
   const { data: allEvents = [], isLoading } = useQuery({
     queryKey: ['events'],
@@ -73,10 +72,7 @@ export function DashboardPage() {
             <Button
               size="sm"
               icon={<Plus className="h-4 w-4" />}
-              onClick={() => {
-                setQuickBookDate(undefined);
-                setQuickBookOpen(true);
-              }}
+              onClick={() => setQuickBookOpen(true)}
             >
               {t('dash.bookEvent')}
             </Button>
@@ -206,18 +202,7 @@ export function DashboardPage() {
             }
           />
           <CardContent>
-            <EventCalendar
-              events={allEvents}
-              compact
-              onQuickBookDate={
-                hasPermission('can_create_bookings')
-                  ? (d) => {
-                      setQuickBookDate(d);
-                      setQuickBookOpen(true);
-                    }
-                  : undefined
-              }
-            />
+            <EventCalendar events={allEvents} compact />
           </CardContent>
         </Card>
       </div>
@@ -225,7 +210,6 @@ export function DashboardPage() {
       <QuickBookingModal
         open={quickBookOpen}
         onClose={() => setQuickBookOpen(false)}
-        defaultDate={quickBookDate}
       />
     </div>
   );
