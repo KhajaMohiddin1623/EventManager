@@ -206,6 +206,111 @@
   animation: me-luxury-line 2.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
+/* Realistic video-style Ken Burns food cinematography */
+@keyframes me-kb-zoom-in {
+  0% {
+    transform: scale(1.0) translate3d(0%, 0%, 0);
+  }
+  100% {
+    transform: scale(1.13) translate3d(-1.2%, -0.8%, 0);
+  }
+}
+
+@keyframes me-kb-pan-left {
+  0% {
+    transform: scale(1.11) translate3d(2.2%, -0.6%, 0);
+  }
+  100% {
+    transform: scale(1.06) translate3d(-2.2%, 0.6%, 0);
+  }
+}
+
+@keyframes me-kb-pan-right {
+  0% {
+    transform: scale(1.09) translate3d(-2.2%, 0.5%, 0);
+  }
+  100% {
+    transform: scale(1.14) translate3d(1.8%, -0.9%, 0);
+  }
+}
+
+@keyframes me-kb-zoom-out {
+  0% {
+    transform: scale(1.15) translate3d(0%, -1%, 0);
+  }
+  100% {
+    transform: scale(1.02) translate3d(0%, 0%, 0);
+  }
+}
+
+@keyframes me-steam-drift {
+  0% {
+    transform: translate3d(-6px, 14px, 0) scale(0.92);
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.34;
+  }
+  70% {
+    opacity: 0.18;
+  }
+  100% {
+    transform: translate3d(14px, -78px, 0) scale(1.45);
+    opacity: 0;
+  }
+}
+
+@keyframes me-bokeh-sweep {
+  0% {
+    transform: translate3d(-18%, -6%, 0) scale(1);
+    opacity: 0.25;
+  }
+  50% {
+    transform: translate3d(12%, 4%, 0) scale(1.12);
+    opacity: 0.42;
+  }
+  100% {
+    transform: translate3d(-18%, -6%, 0) scale(1);
+    opacity: 0.25;
+  }
+}
+
+.me-kb-0 {
+  animation: me-kb-zoom-in 5.2s cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
+}
+.me-kb-1 {
+  animation: me-kb-pan-left 5.2s cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
+}
+.me-kb-2 {
+  animation: me-kb-pan-right 5.2s cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
+}
+.me-kb-3 {
+  animation: me-kb-zoom-out 5.2s cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
+}
+
+.me-steam-wisp {
+  animation: me-steam-drift 4.2s ease-in-out infinite;
+}
+
+.me-bokeh-glow {
+  animation: me-bokeh-sweep 9s ease-in-out infinite;
+}
+
+@keyframes me-platter-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.76) translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.animate-me-platter-pop {
+  animation: me-platter-pop 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 @media print {
   .no-print {
     display: none !important;
