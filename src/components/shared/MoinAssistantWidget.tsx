@@ -15,8 +15,8 @@ interface ChatMessage {
 }
 
 const STARTER_PROMPTS = [
-  'Suggest a 500-guest wedding menu from my recipes',
-  'Write a polite WhatsApp payment reminder in Urdu/Hindi',
+  'Suggest a 500-guest Dum Biryani wedding menu with Khatta, Raita & Gongura',
+  'Write a polite WhatsApp payment reminder in Telugu/Urdu',
   'Which inventory items are low right now?',
   'Give pricing & profit tips for my upcoming events',
 ];

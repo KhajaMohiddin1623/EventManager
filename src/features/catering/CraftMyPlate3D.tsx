@@ -186,7 +186,7 @@ export function CraftMyPlate3D({
               ? `Live client showcase synced (${selectedItems.length} ${
                   selectedItems.length === 1 ? 'dish' : 'dishes'
                 })`
-              : 'Showing signature Hyderabadi feast reel — tap dishes on the left to build a live client showcase'}
+              : 'Showing signature banquet feast reel — tap dishes on the left to build a live client showcase'}
           </p>
           {selectedItems.length > 0 && (
             <button

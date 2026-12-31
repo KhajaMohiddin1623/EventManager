@@ -55,7 +55,7 @@ interface AiRequestBody {
 }
 
 async function callGemini(prompt: string, apiKey: string): Promise<string> {
-  const model = Deno.env.get('GEMINI_MODEL') || 'gemini-3.6-flash';
+  const model = Deno.env.get('GEMINI_MODEL') || 'gemini-3.5-flash-lite';
   const res = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
     method: 'POST',
     headers: {
@@ -66,6 +66,9 @@ async function callGemini(prompt: string, apiKey: string): Promise<string> {
     body: JSON.stringify({
       model,
       input: prompt,
+      generation_config: {
+        thinking_level: 'minimal',
+      },
     }),
   });
 
@@ -161,7 +164,7 @@ Deno.serve(async (req: Request) => {
         .map((i) => `- ${i.name}: ${i.quantity} ${i.unit}`)
         .join('\n');
 
-      const prompt = `You are a professional South Indian / Hyderabadi catering assistant for MOIN EVENTS.
+      const prompt = `You are a professional Vijayawada (Coastal Andhra) catering assistant for MOIN EVENTS.
 Translate the following catering recipe / kitchen ingredient sheet accurately into ${lang} so a cook who cannot read English can understand every ingredient and quantity clearly.
 Keep numbers exact. For Telugu/Indian ingredient transliterations (e.g., Allam = అల్లం, Vellulli = వెల్లుల్లి, Geedipappu = జీడిపప్పు, Chicken Bralier = బ్రాయిలర్ చికెన్), translate to natural everyday kitchen ${lang} script.
 
@@ -212,13 +215,14 @@ Do NOT use Markdown symbols (no ###, no **, no ---); use clean plain text and si
         .map((i) => `${i.name} (${i.unit})`)
         .join(', ');
 
-      const prompt = `You are a master Hyderabadi & Indian banquet catering chef.
-Analyze the user-typed dish name: "${dish}" (for exactly ${servings} servings).
-1. Fix any spelling mistakes and capitalization in "corrected_name" (e.g., "chiken bryani" -> "Chicken Dum Biryani", "duble ka metha" -> "Double Ka Meetha", "rumali rori" -> "Rumali Roti"). If already spelled well, keep it clean and title-cased.
+      const prompt = `You are a master Vijayawada (Coastal Andhra) banquet catering chef.
+Analyze the dish name "${dish}" for exactly ${servings} servings.
+STYLE RULE: Our native cuisine is Vijayawada (Andhra), NOT Hyderabadi. Use natural names like "Dum Biryani" (Chicken/Mutton/Fry Piece Dum Biryani), "Khatta", "Raita", "Gongura", "Gongura Pachadi", "Bread Halwa" — NEVER add "Hyderabadi" unless the user explicitly typed it.
+1. Fix any spelling mistakes and capitalization in "corrected_name" (e.g., "chiken bryani" -> "Chicken Dum Biryani", "raitha" -> "Raita", "gongora" -> "Gongura", "duble ka metha" -> "Double Ka Meetha").
 2. Pick the SINGLE best "category" strictly from: "Main Course", "Starter", "Rice & Biryani", "Dessert", "Breads", "Accompaniment", "Soup", "Salad & Raita", "Beverage", "Breakfast", "Live Counter".
 3. STRICT INVENTORY RULE: Whenever a needed ingredient exists in the kitchen inventory list below, use its EXACT name verbatim (character-for-character) WITHOUT the unit suffix in parentheses (e.g., use "Red Chilli Powder", NOT "Red Chilli Powder (kg)"). Only include an item outside this list if it is an essential core ingredient truly missing from inventory.
 Available kitchen inventory:
-${availableList || 'standard Indian kitchen ingredients'}
+${availableList || 'standard Andhra Indian kitchen ingredients'}
 
 Return ONLY valid JSON (no markdown fences) in this exact shape:
 {
@@ -244,8 +248,9 @@ Return ONLY valid JSON (no markdown fences) in this exact shape:
         .map((r) => `- id: "${r.id}", name: "${r.name}", category: "${r.category}", price: ${r.price}`)
         .join('\n');
 
-      const prompt = `You are a luxury Indian wedding & catering menu designer.
-Given menu title "${name}" (fix spelling if needed), select the best combination of dishes STRICTLY from the available saved recipes below and craft a premium menu package.
+      const prompt = `You are a Vijayawada (Coastal Andhra) wedding & catering menu designer.
+Our classic biryani pairing is Dum Biryani served with Khatta, Raita, and Gongura (NOT "Hyderabadi Dum Biryani" or "Mirchi Ka Salan" unless asked).
+Given menu title "${name}" (fix spelling if needed), select the best combination of dishes STRICTLY from the available saved recipes below and craft a clean premium menu package.
 Available recipes:
 ${recipeList || 'None yet'}
 
@@ -283,7 +288,8 @@ Keep it concise (4–6 lines max), courteous, no guilt-tripping, ready to send d
     if (body.action === 'ask_copilot') {
       const ctx = body.copilotContext;
       const q = body.copilotQuestion || '';
-      const prompt = `You are Intezaam, an expert event management, Hyderabadi catering, menu pricing, kitchen scaling, and WhatsApp communication assistant built directly into "${ctx?.businessName || 'MOIN EVENTS'}".
+      const prompt = `You are Intezaam, an expert event management, Vijayawada (Coastal Andhra) catering, menu pricing, kitchen scaling, and WhatsApp communication assistant built directly into "${ctx?.businessName || 'MOIN EVENTS'}".
+CULINARY STYLE RULE: Our business is based in Vijayawada (Andhra Pradesh), NOT Hyderabad. Call biryani "Dum Biryani" (not "Hyderabadi Dum Biryani"), and naturally pair Dum Biryani with the classic Vijayawada combo of Khatta, Raita, and Gongura (instead of Mirchi Ka Salan).
 User Role: ${ctx?.userRole || 'owner'}
 Live Workspace Snapshot:
 - Upcoming Events: ${ctx?.upcomingEventsCount ?? 0}

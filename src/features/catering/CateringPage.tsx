@@ -1130,7 +1130,7 @@ export function CateringPage() {
               <Input
                 label="Dish / Recipe Name"
                 required
-                placeholder="e.g., Hyderabadi Mutton Dum Biryani"
+                placeholder="e.g., Mutton Dum Biryani"
                 value={recipeName}
                 onChange={(e) => setRecipeName(e.target.value)}
               />
@@ -1570,7 +1570,7 @@ export function CateringPage() {
               <Input
                 label="Menu Name"
                 required
-                placeholder="e.g., Royal Deccan Wedding Feast"
+                placeholder="e.g., Grand Wedding Feast"
                 value={menuName}
                 onChange={(e) => setMenuName(e.target.value)}
               />

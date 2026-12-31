@@ -139,7 +139,7 @@ describe('recommendInventoryIngredientsForDish', () => {
     expect(ids).not.toContain('i-mutton');
   });
 
-  it('matches Bagara Baingan to Hyderabadi Salan rather than Bagara Rice', () => {
+  it('matches Bagara Baingan & Khatta to tangy biryani gravy rather than Bagara Rice', () => {
     const res = recommendInventoryIngredientsForDish({
       dishName: 'Bagara Baingan',
       baseServings: 10,
@@ -229,7 +229,26 @@ describe('recommendInventoryIngredientsForDish', () => {
     expect(suggestDishSpelling('chiken bryani')).toBe('Chicken Dum Biryani');
     expect(suggestDishSpelling('duble ka metha')).toBe('Double Ka Meetha');
     expect(suggestDishSpelling('rumali rori')).toBe('Rumali Roti');
+    expect(suggestDishSpelling('raitha')).toBe('Raita');
     expect(suggestDishSpelling('Chicken Dum Biryani')).toBeNull();
+  });
+
+  it('recommends authentic Vijayawada Gongura Pachadi and Khatta accompaniments', () => {
+    const gongura = recommendInventoryIngredientsForDish({
+      dishName: 'Gongura Pachadi',
+      baseServings: 10,
+      inventoryItems: SAMPLE_INVENTORY,
+    });
+    expect(gongura.category).toBe('Accompaniment');
+    expect(gongura.recommendations.map((r) => r.item.id)).toContain('i-gongura');
+
+    const khatta = recommendInventoryIngredientsForDish({
+      dishName: 'Khatta',
+      baseServings: 10,
+      inventoryItems: SAMPLE_INVENTORY,
+    });
+    expect(khatta.category).toBe('Accompaniment');
+    expect(khatta.recommendations.map((r) => r.item.id)).toContain('i-tamarind');
   });
 
   it('normalizes legacy and AI course labels into dropdown options', () => {

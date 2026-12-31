@@ -19,7 +19,7 @@ const SLIDE_DURATION_MS = 4500;
 const DEFAULT_FALLBACK_REEL: ShowcaseDishItem[] = [
   {
     id: 'hero-feast',
-    name: 'Royal Hyderabadi Banquet',
+    name: 'Signature Banquet Feast',
     category: 'Signature Feast',
     price: 0,
     imageUrl: '/images/dishes/royal-feast-hero.jpg',
@@ -42,7 +42,7 @@ const DEFAULT_FALLBACK_REEL: ShowcaseDishItem[] = [
     price: 160,
     imageUrl: '/images/dishes/chicken-curry.jpg',
     isHot: true,
-    subtitle: 'Slow-roasted Deccan spices · glistening masala gravy',
+    subtitle: 'Slow-roasted Andhra spices · glistening masala gravy',
   },
   {
     id: 'halwa',
